@@ -1,0 +1,22 @@
+{
+  "short_name": "Coseli Durbar",
+  "name": "Coseli Durbar Operations Workspace",
+  "description": "Full-stack gifting business operations tracker for Coseli Durbar",
+  "icons": [
+    {
+      "src": "https://images.unsplash.com/photo-1549465220-1a8b9238cd48?w=192&auto=format&fit=crop&q=80",
+      "type": "image/jpeg",
+      "sizes": "192x192"
+    },
+    {
+      "src": "https://images.unsplash.com/photo-1549465220-1a8b9238cd48?w=512&auto=format&fit=crop&q=80",
+      "type": "image/jpeg",
+      "sizes": "512x512"
+    }
+  ],
+  "start_url": "/",
+  "background_color": "#FAF9F6",
+  "theme_color": "#EA580C",
+  "display": "standalone",
+  "orientation": "any"
+}

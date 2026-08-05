@@ -1,0 +1,298 @@
+{
+  "entities": {
+    "users": {
+      "title": "Users",
+      "description": "User profiles and roles in Coseli Durbar workspace",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "name": { "type": "string" },
+        "role": { "type": "string", "enum": ["Admin", "Team Member"] },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["uid", "email", "role"]
+    },
+    "finance": {
+      "title": "Finance",
+      "description": "Income and expense records",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string" },
+        "description": { "type": "string" },
+        "amount": { "type": "number" },
+        "type": { "type": "string", "enum": ["Income", "Expense"] },
+        "expenseCategory": { "type": "string" },
+        "paymentMethod": { "type": "string", "enum": ["Cash", "Online", "Bank Transfer"] },
+        "notes": { "type": "string" },
+        "orderId": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" },
+        "updatedBy": { "type": "string" }
+      },
+      "required": ["date", "description", "amount", "type"]
+    },
+    "orders": {
+      "title": "Orders",
+      "description": "Customer order logs",
+      "type": "object",
+      "properties": {
+        "orderNumber": { "type": "number" },
+        "orderDate": { "type": "string" },
+        "customerName": { "type": "string" },
+        "productPackage": { "type": "string" },
+        "amount": { "type": "number" },
+        "paymentStatus": { "type": "string", "enum": ["Paid", "Unpaid"] },
+        "orderStatus": { "type": "string", "enum": ["Pending", "In Progress", "Delivered"] },
+        "deliveryDate": { "type": "string" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" },
+        "updatedBy": { "type": "string" }
+      },
+      "required": ["orderDate", "customerName", "productPackage", "amount", "paymentStatus", "orderStatus"]
+    },
+    "products": {
+      "title": "Products",
+      "description": "Physical product cost and selling price catalog",
+      "type": "object",
+      "properties": {
+        "productName": { "type": "string" },
+        "category": { "type": "string" },
+        "materialCost": { "type": "number" },
+        "sellingPrice": { "type": "number" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" },
+        "updatedBy": { "type": "string" }
+      },
+      "required": ["productName", "category", "materialCost", "sellingPrice"]
+    },
+    "digitalGifts": {
+      "title": "Digital Gifts",
+      "description": "Digital gift website catalog and tier pricing",
+      "type": "object",
+      "properties": {
+        "giftType": { "type": "string" },
+        "packageTier": { "type": "string", "enum": ["Basic", "Standard", "Premium"] },
+        "features": { "type": "string" },
+        "price": { "type": "number" },
+        "deliveryTime": { "type": "string" },
+        "demoLink": { "type": "string" },
+        "status": { "type": "string", "enum": ["Ready", "Not Started", "In Progress"] },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" },
+        "updatedBy": { "type": "string" }
+      },
+      "required": ["giftType", "packageTier", "price"]
+    },
+    "giftIdeas": {
+      "title": "Gift Ideas",
+      "description": "Brainstorming board for new products and website gifts",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "category": { "type": "string", "enum": ["Tangible", "Digital"] },
+        "targetOccasion": { "type": "string" },
+        "targetAudience": { "type": "string" },
+        "estimatedCost": { "type": "number" },
+        "sellingPrice": { "type": "number" },
+        "status": { "type": "string", "enum": ["Idea", "Testing", "Launched", "Rejected"] },
+        "priority": { "type": "string", "enum": ["High", "Medium", "Low"] },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" },
+        "updatedBy": { "type": "string" }
+      },
+      "required": ["name"]
+    },
+    "marketingCalendar": {
+      "title": "Marketing Calendar",
+      "description": "Festivals and campaign calendar",
+      "type": "object",
+      "properties": {
+        "occasion": { "type": "string" },
+        "dateNepal": { "type": "string" },
+        "giftIdeasToPromote": { "type": "string" },
+        "status": { "type": "string", "enum": ["Not Started", "Planning", "Live", "Done"] },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" },
+        "updatedBy": { "type": "string" }
+      },
+      "required": ["occasion"]
+    },
+    "contentPlanner": {
+      "title": "Content Planner",
+      "description": "Social media content pipeline",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string" },
+        "contentType": { "type": "string", "enum": ["Reel", "Post", "Story", "Ad"] },
+        "captionScript": { "type": "string" },
+        "hashtags": { "type": "string" },
+        "productFeatured": { "type": "string" },
+        "imageVideoReady": { "type": "boolean" },
+        "scheduled": { "type": "boolean" },
+        "posted": { "type": "boolean" },
+        "engagementNotes": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" },
+        "updatedBy": { "type": "string" }
+      },
+      "required": ["date", "contentType", "captionScript"]
+    },
+    "checklist": {
+      "title": "Master Checklist",
+      "description": "Operational and launch checklist items",
+      "type": "object",
+      "properties": {
+        "priority": { "type": "string", "enum": ["Low", "Medium", "High"] },
+        "task": { "type": "string" },
+        "category": { "type": "string" },
+        "targetTimeline": { "type": "string" },
+        "status": { "type": "string", "enum": ["Not Started", "In Progress", "Done"] },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" },
+        "updatedBy": { "type": "string" }
+      },
+      "required": ["task", "category"]
+    },
+    "collaborators": {
+      "title": "Collaborators",
+      "description": "Influencers, vendors, and partners contact list",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "type": { "type": "string", "enum": ["Influencer", "Partner", "Vendor", "Other"] },
+        "contactInfo": { "type": "string" },
+        "niche": { "type": "string" },
+        "collabIdea": { "type": "string" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" },
+        "updatedBy": { "type": "string" }
+      },
+      "required": ["name", "type"]
+    },
+    "suppliers": {
+      "title": "Suppliers",
+      "description": "Material suppliers tracker",
+      "type": "object",
+      "properties": {
+        "supplierName": { "type": "string" },
+        "productService": { "type": "string" },
+        "contactPerson": { "type": "string" },
+        "phoneEmail": { "type": "string" },
+        "location": { "type": "string" },
+        "leadTimeDays": { "type": "number" },
+        "minOrderQty": { "type": "number" },
+        "unitPrice": { "type": "number" },
+        "paymentTerms": { "type": "string" },
+        "rating": { "type": "number" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" },
+        "updatedBy": { "type": "string" }
+      },
+      "required": ["supplierName"]
+    },
+    "returnsFeedback": {
+      "title": "Returns & Feedback",
+      "description": "Customer issues, ratings, and refund logs",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string" },
+        "customerName": { "type": "string" },
+        "issueType": { "type": "string" },
+        "description": { "type": "string" },
+        "resolution": { "type": "string" },
+        "refundAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["Open", "Resolved"] },
+        "ratingGiven": { "type": "number" },
+        "followUpDone": { "type": "boolean" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" },
+        "updatedBy": { "type": "string" }
+      },
+      "required": ["date", "customerName", "issueType"]
+    },
+    "goals": {
+      "title": "Goals & KPIs",
+      "description": "Business monthly targets and actual performance tracking",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "category": { "type": "string" },
+        "target": { "type": "number" },
+        "monthlyActuals": { "type": "object" },
+        "ytdTotal": { "type": "number" },
+        "isAuto": { "type": "boolean" },
+        "autoKey": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" },
+        "updatedBy": { "type": "string" }
+      },
+      "required": ["name", "category", "target"]
+    },
+    "activities": {
+      "title": "Activity Logs",
+      "description": "Real-time activity feed across all modules",
+      "type": "object",
+      "properties": {
+        "text": { "type": "string" },
+        "module": { "type": "string" },
+        "userEmail": { "type": "string" },
+        "timestamp": { "type": "string" }
+      },
+      "required": ["text", "module", "timestamp"]
+    },
+    "inventory": {
+      "title": "Inventory / Stock Tracker",
+      "description": "Raw material and finished product stock levels",
+      "type": "object",
+      "properties": {
+        "itemName": { "type": "string" },
+        "type": { "type": "string", "enum": ["Raw Material", "Finished Product"] },
+        "currentStockQty": { "type": "number" },
+        "unit": { "type": "string" },
+        "reorderLevel": { "type": "number" },
+        "linkedSupplierId": { "type": "string" },
+        "linkedSupplierName": { "type": "string" },
+        "lastRestockedDate": { "type": "string" },
+        "notes": { "type": "string" }
+      },
+      "required": ["itemName", "type", "currentStockQty", "reorderLevel"]
+    },
+    "customers": {
+      "title": "Customers CRM",
+      "description": "Customer profiles and lifetime purchase stats",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "phone": { "type": "string" },
+        "location": { "type": "string" },
+        "preferredContactMethod": { "type": "string" },
+        "tags": { "type": "array" },
+        "notes": { "type": "string" }
+      },
+      "required": ["name"]
+    },
+    "settings": {
+      "title": "App Settings",
+      "description": "Workspace dynamic configuration and branding",
+      "type": "object",
+      "properties": {
+        "businessName": { "type": "string" },
+        "logoUrl": { "type": "string" },
+        "orderPrefix": { "type": "string" },
+        "currencySymbol": { "type": "string" },
+        "productCategories": { "type": "array" },
+        "expenseCategories": { "type": "array" },
+        "paymentMethods": { "type": "array" },
+        "orderStatuses": { "type": "array" }
+      }
+    }
+  }
+}

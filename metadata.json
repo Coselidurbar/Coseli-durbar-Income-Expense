@@ -1,0 +1,8 @@
+{
+  "name": "Coseli Durbar Dashboard",
+  "description": "Mobile-first, real-time business management dashboard for Coseli Durbar home-based Nepal gift business.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
