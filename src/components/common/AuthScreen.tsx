@@ -5,13 +5,29 @@ import { Lock, Mail, User, ArrowRight, ShieldCheck, UserPlus, LogIn } from 'luci
 export const AuthScreen: React.FC<{ onShowToast: (msg: string, type?: 'success' | 'error') => void }> = ({
   onShowToast,
 }) => {
-  const { login, register } = useAuth();
+  const { login, register, loginWithGoogle } = useAuth();
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const handleGoogleSignIn = async () => {
+    setGoogleLoading(true);
+    setErrorMsg(null);
+    try {
+      await loginWithGoogle();
+      onShowToast('Signed in with Google successfully!', 'success');
+    } catch (err: any) {
+      const msg = err.message || 'Google Sign-In failed.';
+      setErrorMsg(msg);
+      onShowToast(msg, 'error');
+    } finally {
+      setGoogleLoading(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -106,10 +122,73 @@ export const AuthScreen: React.FC<{ onShowToast: (msg: string, type?: 'success' 
           </div>
 
           {errorMsg && (
-            <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 text-xs leading-relaxed font-medium">
-              ⚠️ {errorMsg}
+            <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 text-xs leading-relaxed font-medium space-y-2">
+              <div className="flex items-start gap-2">
+                <span className="text-sm shrink-0">⚠️</span>
+                <span>{errorMsg}</span>
+              </div>
+              {(errorMsg.toLowerCase().includes('authorized domains') ||
+                errorMsg.toLowerCase().includes('unauthorized-domain')) && (
+                <div className="pt-2 border-t border-red-200/60 flex flex-col gap-1.5 text-[11px] text-red-800">
+                  <div className="flex items-center justify-between bg-white/90 p-2 rounded-lg border border-red-200 font-mono text-[10px]">
+                    <span className="truncate pr-2">{window.location.hostname}</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard.writeText(window.location.hostname);
+                        onShowToast('Domain copied to clipboard!', 'success');
+                      }}
+                      className="px-2 py-1 bg-red-100 hover:bg-red-200 text-red-800 rounded font-sans font-bold cursor-pointer shrink-0 transition"
+                    >
+                      Copy Domain
+                    </button>
+                  </div>
+                  <p className="text-[10px] text-stone-600">
+                    💡 <strong>Quick Access:</strong> You can also sign in directly using <strong>Email/Password</strong> or <strong>Quick Demo Admin</strong> below.
+                  </p>
+                </div>
+              )}
             </div>
           )}
+
+          {/* Google Sign-In Button */}
+          <button
+            type="button"
+            onClick={handleGoogleSignIn}
+            disabled={googleLoading || loading}
+            className="w-full py-2.5 px-4 bg-white hover:bg-stone-50 border border-stone-300 text-stone-700 font-bold text-xs rounded-xl shadow-xs transition-all flex items-center justify-center gap-3 active:scale-95 cursor-pointer disabled:opacity-50"
+          >
+            {googleLoading ? (
+              <span className="inline-block w-4 h-4 border-2 border-stone-600 border-t-transparent rounded-full animate-spin" />
+            ) : (
+              <>
+                <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
+                  <path
+                    fill="#4285F4"
+                    d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                  />
+                  <path
+                    fill="#34A853"
+                    d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                  />
+                  <path
+                    fill="#FBBC05"
+                    d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
+                  />
+                  <path
+                    fill="#EA4335"
+                    d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
+                  />
+                </svg>
+                <span>Continue with Google</span>
+              </>
+            )}
+          </button>
+
+          <div className="relative flex items-center justify-center my-1">
+            <div className="border-t border-stone-200 w-full"></div>
+            <span className="bg-white px-2 text-[10px] font-bold uppercase text-stone-400 absolute">OR</span>
+          </div>
 
           <form onSubmit={handleSubmit} className="space-y-4">
             {mode === 'signup' && (

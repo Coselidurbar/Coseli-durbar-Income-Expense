@@ -4,7 +4,9 @@ import {
   onAuthStateChanged, 
   signInWithEmailAndPassword, 
   createUserWithEmailAndPassword, 
-  signOut 
+  signOut,
+  GoogleAuthProvider,
+  signInWithPopup
 } from 'firebase/auth';
 import { doc, getDoc, setDoc, onSnapshot, serverTimestamp } from 'firebase/firestore';
 import { auth, db, DEFAULT_BUSINESS_ID } from '../lib/firebase';
@@ -18,6 +20,7 @@ interface AuthContextType {
   hasTeamAccess: boolean;
   loading: boolean;
   login: (email: string, pass: string) => Promise<void>;
+  loginWithGoogle: () => Promise<void>;
   register: (email: string, pass: string, name: string, role?: UserRole) => Promise<void>;
   logout: () => Promise<void>;
   quickLoginAsDemo: (role: UserRole) => Promise<void>;
@@ -329,6 +332,40 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const loginWithGoogle = async () => {
+    try {
+      const provider = new GoogleAuthProvider();
+      // Ensure custom parameters if needed
+      provider.setCustomParameters({ prompt: 'select_account' });
+      const res = await signInWithPopup(auth, provider);
+      if (res.user) {
+        await syncUserProfile(res.user, res.user.displayName || undefined);
+        await setSessionTokenInFirestore(res.user);
+      }
+    } catch (err: any) {
+      console.error('Google Sign-In Error:', err);
+      if (err.code === 'auth/popup-closed-by-user') {
+        throw new Error('Google Sign-In popup was closed before completing.');
+      }
+      if (err.code === 'auth/popup-blocked') {
+        throw new Error('Google Sign-In popup was blocked by browser settings. Please allow popups.');
+      }
+      if (err.code === 'auth/unauthorized-domain' || err.message?.includes('unauthorized-domain')) {
+        const domain = window.location.hostname;
+        throw new Error(
+          `Domain '${domain}' is not authorized in Firebase Console. Please add '${domain}' to Authorized Domains in Firebase Console > Authentication > Settings, or use Email/Password sign in.`
+        );
+      }
+      if (
+        err.code === 'auth/operation-not-allowed' ||
+        err.message?.includes('operation-not-allowed')
+      ) {
+        throw new Error('Google Sign-In is not enabled in Firebase Console. Please sign in with email/password.');
+      }
+      throw new Error(err.message || 'Google Sign-In failed');
+    }
+  };
+
   const logout = async () => {
     localStorage.removeItem('coseli_active_session_id');
     try {
@@ -353,7 +390,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ currentUser, userProfile, hasTeamAccess, loading, login, register, logout, quickLoginAsDemo }}>
+    <AuthContext.Provider value={{ currentUser, userProfile, hasTeamAccess, loading, login, loginWithGoogle, register, logout, quickLoginAsDemo }}>
       {children}
     </AuthContext.Provider>
   );
