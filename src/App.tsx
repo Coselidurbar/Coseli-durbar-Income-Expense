@@ -952,6 +952,8 @@ export default function App() {
       case 'dashboard':
         return (
           <DashboardView
+            settings={appSettings}
+            dashboardWidgets={appSettings?.dashboardWidgets}
             orders={orders}
             financeRecords={financeRecords}
             products={products}
@@ -961,6 +963,9 @@ export default function App() {
             marketingOccasions={marketingOccasions}
             inventoryList={inventory}
             onNavigate={setActiveTab}
+            onOpenQuickAddOrder={() => handleQuickAddAction('orders')}
+            onOpenQuickAddFinance={() => handleQuickAddAction('finance')}
+            onOpenQuickAddGiftIdea={() => handleQuickAddAction('giftIdeas')}
           />
         );
       case 'finance':
@@ -1150,6 +1155,8 @@ export default function App() {
       default:
         return (
           <DashboardView
+            settings={appSettings}
+            dashboardWidgets={appSettings?.dashboardWidgets}
             orders={orders}
             financeRecords={financeRecords}
             products={products}
@@ -1159,6 +1166,9 @@ export default function App() {
             marketingOccasions={marketingOccasions}
             inventoryList={inventory}
             onNavigate={setActiveTab}
+            onOpenQuickAddOrder={() => handleQuickAddAction('orders')}
+            onOpenQuickAddFinance={() => handleQuickAddAction('finance')}
+            onOpenQuickAddGiftIdea={() => handleQuickAddAction('giftIdeas')}
           />
         );
     }
