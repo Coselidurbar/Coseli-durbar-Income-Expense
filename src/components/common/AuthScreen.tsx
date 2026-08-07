@@ -144,7 +144,7 @@ export const AuthScreen: React.FC<{ onShowToast: (msg: string, type?: 'success' 
                     </button>
                   </div>
                   <p className="text-[10px] text-stone-600">
-                    💡 <strong>Quick Access:</strong> You can also sign in directly using <strong>Email/Password</strong> or <strong>Quick Demo Admin</strong> below.
+                    💡 <strong>Note:</strong> Make sure this domain is added to Authorized Domains in Firebase Console &gt; Authentication &gt; Settings.
                   </p>
                 </div>
               )}
@@ -240,8 +240,8 @@ export const AuthScreen: React.FC<{ onShowToast: (msg: string, type?: 'success' 
 
             <button
               type="submit"
-              disabled={loading}
-              className="w-full py-3 bg-orange-600 hover:bg-orange-700 text-white font-extrabold text-xs rounded-xl transition-all shadow-md flex items-center justify-center gap-2 active:scale-95 cursor-pointer"
+              disabled={loading || googleLoading}
+              className="w-full py-3 bg-orange-600 hover:bg-orange-700 text-white font-extrabold text-xs rounded-xl transition-all shadow-md flex items-center justify-center gap-2 active:scale-95 cursor-pointer disabled:opacity-50"
             >
               {loading ? (
                 <span className="inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
@@ -254,7 +254,7 @@ export const AuthScreen: React.FC<{ onShowToast: (msg: string, type?: 'success' 
             </button>
           </form>
 
-          <div className="pt-2 text-center text-[11px] text-stone-400 flex items-center justify-center gap-1.5">
+          <div className="pt-2 text-center text-[11px] text-stone-400 flex items-center justify-center gap-1.5 border-t border-stone-100">
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
             <span>Firebase Auth & Firestore Real-Time Sync Active</span>
           </div>

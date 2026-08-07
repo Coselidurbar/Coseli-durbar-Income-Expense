@@ -1,5 +1,5 @@
 import React from 'react';
-import { ModuleTab } from '../../types';
+import { ModuleTab, AppSettings } from '../../types';
 
 interface SidebarProps {
   activeTab: ModuleTab | string;
@@ -7,6 +7,7 @@ interface SidebarProps {
   onTabChange?: (tab: any) => void;
   unpaidOrdersCount?: number;
   openChecklistTasksCount?: number;
+  appSettings?: AppSettings;
 }
 
 export const MODULE_ITEMS: { id: ModuleTab | string; label: string; emoji: string; group: 'Core' | 'Sales & Marketing' | 'Operations' }[] = [
@@ -35,6 +36,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onTabChange,
   unpaidOrdersCount = 0,
   openChecklistTasksCount = 0,
+  appSettings,
 }) => {
   const groups = ['Core', 'Sales & Marketing', 'Operations'] as const;
 
@@ -43,10 +45,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
     if (onSelectTab) onSelectTab(tab);
   };
 
+  const hiddenModules = appSettings?.hiddenModules || [];
+  const customLabels = appSettings?.moduleCustomLabels || {};
+
   return (
     <aside className="w-64 bg-white border-r border-stone-200 shrink-0 hidden md:flex flex-col h-[calc(100vh-4rem)] sticky top-16 overflow-y-auto py-6 px-4 space-y-6">
       {groups.map((group) => {
-        const items = MODULE_ITEMS.filter((item) => item.group === group);
+        const items = MODULE_ITEMS.filter((item) => {
+          if (item.group !== group) return false;
+          if (item.id !== 'settings' && hiddenModules.includes(item.id)) return false;
+          return true;
+        });
+
+        if (items.length === 0) return null;
+
         return (
           <div key={group} className="space-y-1">
             <h4 className="text-[10px] font-bold uppercase tracking-wider text-stone-400 px-3 mb-2">
@@ -54,6 +66,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </h4>
             {items.map((item) => {
               const isActive = activeTab === item.id;
+              const displayLabel = customLabels[item.id] || item.label;
               return (
                 <button
                   key={item.id}
@@ -66,7 +79,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <span className="text-base shrink-0">{item.emoji}</span>
-                    <span className="truncate">{item.label}</span>
+                    <span className="truncate">{displayLabel}</span>
                   </div>
 
                   {item.id === 'orders' && unpaidOrdersCount > 0 && (

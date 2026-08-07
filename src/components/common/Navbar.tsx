@@ -1,6 +1,6 @@
 import React from 'react';
 import { useAuth } from '../../context/AuthContext';
-import { LogOut, Search, Activity } from 'lucide-react';
+import { LogOut, Activity } from 'lucide-react';
 
 interface NavbarProps {
   activeTab?: string;
@@ -52,28 +52,6 @@ export const Navbar: React.FC<NavbarProps> = ({
             <p className="text-[10px] uppercase tracking-widest text-stone-400 font-semibold hidden sm:block">
               Business Operations
             </p>
-          </div>
-        </div>
-
-        {/* Global Search Bar */}
-        <div className="flex-1 max-w-md hidden md:block">
-          <div className="relative">
-            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => handleSearch(e.target.value)}
-              placeholder={`Search in ${currentModuleTitle}...`}
-              className="w-full pl-9 pr-4 py-2 bg-[#FAF9F6] border border-stone-200 rounded-xl text-xs text-stone-900 placeholder-stone-400 focus:outline-none focus:border-[#FF6D00] focus:ring-1 focus:ring-[#FF6D00] transition-all"
-            />
-            {searchQuery && (
-              <button
-                onClick={() => handleSearch('')}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 text-xs font-semibold"
-              >
-                Clear
-              </button>
-            )}
           </div>
         </div>
 

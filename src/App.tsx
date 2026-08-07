@@ -125,7 +125,7 @@ export default function App() {
           setter(list);
         },
         (error) => {
-          console.error(`Error subscribing to ${subPath}:`, error);
+          console.warn(`Error subscribing to ${subPath}:`, error?.message || error);
           try {
             handleFirestoreError(error, OperationType.LIST, subPath);
           } catch (e) {
@@ -158,7 +158,7 @@ export default function App() {
           setAppSettings((prev: any) => ({ ...prev, ...docSnap.data() }));
         }
       },
-      (err) => console.error('Error fetching settings config:', err)
+      (err) => console.warn('Error fetching settings config:', err?.message || err)
     );
 
     // Business Root doc listener (for logoUrl, businessName, etc.)
@@ -169,7 +169,7 @@ export default function App() {
           setAppSettings((prev: any) => ({ ...prev, ...docSnap.data() }));
         }
       },
-      (err) => console.error('Error fetching business root doc:', err)
+      (err) => console.warn('Error fetching business root doc:', err?.message || err)
     );
 
     // Activity Logs listener (limit last 30)
@@ -187,7 +187,7 @@ export default function App() {
         }));
         setActivities(logs as any);
       },
-      (err) => console.error('Error listening to activities:', err)
+      (err) => console.warn('Error listening to activities:', err?.message || err)
     );
 
     return () => {
@@ -1181,7 +1181,7 @@ export default function App() {
       {/* Main Content Area */}
       <div className="flex-1 max-w-[1600px] w-full mx-auto flex overflow-hidden">
         {/* Desktop Sidebar Navigation */}
-        <Sidebar activeTab={activeTab} onTabChange={setActiveTab} />
+        <Sidebar activeTab={activeTab} onTabChange={setActiveTab} appSettings={appSettings} />
 
         {/* Dynamic Workspace Module Body */}
         <main className="flex-1 p-4 sm:p-6 md:p-8 overflow-y-auto">
