@@ -33,42 +33,50 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [hasTeamAccess, setHasTeamAccess] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(true);
 
-  // Sync user profile & verify team access
-  const syncUserProfile = async (user: User, fallbackName?: string, fallbackRole: UserRole = 'Team Member') => {
+  // Verify if a user is authorized (Strictly restricted to coselidurbar@gmail.com)
+  const checkUserAuthorization = async (
+    user: User,
+    fallbackName?: string
+  ): Promise<{ authorized: boolean; role: UserRole; name: string }> => {
     const normEmail = (user.email || '').trim().toLowerCase();
-    const displayName = user.displayName || fallbackName || normEmail.split('@')[0] || 'User';
+    if (!normEmail) return { authorized: false, role: 'Team Member', name: 'User' };
 
-    // Check if Bootstrap Admin
-    const isAdmin = normEmail === BOOTSTRAP_ADMIN_EMAIL;
-    let appRole: UserRole = isAdmin ? 'Admin' : fallbackRole;
-    let dbRoleStr = isAdmin ? 'admin' : (fallbackRole === 'Admin' ? 'admin' : 'member');
-
-    // Check if team document already exists for this UID to preserve updated roles
-    const teamRef = doc(db, `businesses/${DEFAULT_BUSINESS_ID}/team`, user.uid);
-    try {
-      const teamSnap = await getDoc(teamRef);
-      if (teamSnap.exists()) {
-        const teamData = teamSnap.data();
-        if (teamData.role) {
-          dbRoleStr = (teamData.role || 'member').toLowerCase();
-          appRole = dbRoleStr === 'admin' ? 'Admin' : 'Team Member';
-        }
-      }
-    } catch (err) {
-      console.warn('Error reading team document during sync:', err);
+    // Strictly check against BOOTSTRAP_ADMIN_EMAIL (coselidurbar@gmail.com)
+    if (normEmail === BOOTSTRAP_ADMIN_EMAIL) {
+      return { authorized: true, role: 'Admin', name: user.displayName || fallbackName || 'Coseli Durbar Admin' };
     }
 
-    // Set state immediately so UI opens instantly without delay or restricted screen
+    // Reject all other emails
+    return { authorized: false, role: 'Team Member', name: 'User' };
+  };
+
+  // Pre-flight check for email/password actions before creating/authenticating accounts
+  const checkEmailAuthorizedPreflight = async (email: string): Promise<boolean> => {
+    const normEmail = email.trim().toLowerCase();
+    return normEmail === BOOTSTRAP_ADMIN_EMAIL;
+  };
+
+  // Sync user profile if authorized
+  const syncUserProfile = async (user: User, fallbackName?: string, fallbackRole?: UserRole) => {
+    const normEmail = (user.email || '').trim().toLowerCase();
+    const authResult = await checkUserAuthorization(user, fallbackName);
+
+    if (!authResult.authorized) {
+      return false;
+    }
+
+    const appRole = authResult.role;
+    const displayName = authResult.name;
+
     setUserProfile({
       uid: user.uid,
-      email: normEmail || 'user@coselidurbar.com',
+      email: normEmail,
       name: displayName,
       role: appRole,
       createdAt: new Date().toISOString(),
     });
     setHasTeamAccess(true);
 
-    // Save / merge business doc, team doc, and user doc in Firestore
     try {
       const bizRef = doc(db, 'businesses', DEFAULT_BUSINESS_ID);
       const bizSnap = await getDoc(bizRef);
@@ -82,12 +90,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         });
       }
 
+      const teamRef = doc(db, `businesses/${DEFAULT_BUSINESS_ID}/team`, user.uid);
       await setDoc(
         teamRef,
         {
           displayName,
           email: normEmail,
-          role: dbRoleStr,
+          role: appRole === 'Admin' ? 'admin' : 'member',
           createdAt: serverTimestamp(),
         },
         { merge: true }
@@ -136,44 +145,41 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setLoading(true);
       if (user) {
         const normEmail = (user.email || '').trim().toLowerCase();
-        if (normEmail === BOOTSTRAP_ADMIN_EMAIL) {
-          await syncUserProfile(user);
+        const allowed = await syncUserProfile(user);
+
+        if (allowed) {
           setCurrentUser(user);
-        } else {
-          const allowed = await syncUserProfile(user);
-          if (allowed) {
-            setCurrentUser(user);
-            const teamRef = doc(db, `businesses/${DEFAULT_BUSINESS_ID}/team`, user.uid);
-            teamUnsub = onSnapshot(
-              teamRef,
-              (snap) => {
-                if (snap.exists()) {
-                  const data = snap.data();
-                  const roleStr = (data.role || 'member').toLowerCase();
-                  const updatedRole: UserRole = roleStr === 'admin' ? 'Admin' : 'Team Member';
-                  setUserProfile((prev) => ({
-                    uid: user.uid,
-                    email: normEmail,
-                    name: data.displayName || prev?.name || user.displayName || 'Team Member',
-                    role: updatedRole,
-                    createdAt: data.createdAt || prev?.createdAt || new Date().toISOString(),
-                  }));
-                  setHasTeamAccess(true);
-                } else {
-                  setHasTeamAccess(false);
-                  setUserProfile(null);
-                }
-              },
-              (err) => {
-                console.warn('Team listener notice:', err?.message || err);
+          const teamRef = doc(db, `businesses/${DEFAULT_BUSINESS_ID}/team`, user.uid);
+          teamUnsub = onSnapshot(
+            teamRef,
+            (snap) => {
+              if (snap.exists()) {
+                const data = snap.data();
+                const roleStr = (data.role || 'member').toLowerCase();
+                const updatedRole: UserRole = roleStr === 'admin' ? 'Admin' : 'Team Member';
+                setUserProfile((prev) => ({
+                  uid: user.uid,
+                  email: normEmail,
+                  name: data.displayName || prev?.name || user.displayName || 'Team Member',
+                  role: updatedRole,
+                  createdAt: data.createdAt || prev?.createdAt || new Date().toISOString(),
+                }));
+                setHasTeamAccess(true);
+              } else {
+                setHasTeamAccess(false);
+                setUserProfile(null);
               }
-            );
-          } else {
-            await signOut(auth);
-            setCurrentUser(null);
-            setUserProfile(null);
-            setHasTeamAccess(false);
-          }
+            },
+            (err) => {
+              console.warn('Team listener notice:', err?.message || err);
+            }
+          );
+        } else {
+          // Immediately sign out unauthorized accounts
+          await signOut(auth);
+          setCurrentUser(null);
+          setUserProfile(null);
+          setHasTeamAccess(false);
         }
       } else {
         if (teamUnsub) teamUnsub();
@@ -196,14 +202,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       throw new Error('Please enter both email and password.');
     }
 
-    if (normEmail !== BOOTSTRAP_ADMIN_EMAIL) {
-      throw new Error('Access is restricted. Only coselidurbar@gmail.com is authorized to sign in.');
+    const isAuth = await checkEmailAuthorizedPreflight(normEmail);
+    if (!isAuth) {
+      throw new Error(`Access Denied: Access is strictly restricted to coselidurbar@gmail.com. (${normEmail} is not authorized).`);
     }
 
     try {
       const res = await signInWithEmailAndPassword(auth, normEmail, pass);
       if (res.user) {
-        await syncUserProfile(res.user);
+        const allowed = await syncUserProfile(res.user);
+        if (!allowed) {
+          await signOut(auth);
+          throw new Error(`Access Denied: ${normEmail} is not authorized to access this workspace.`);
+        }
         await setSessionTokenInFirestore(res.user);
         setCurrentUser(res.user);
         return;
@@ -215,11 +226,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         err.code === 'auth/wrong-password' ||
         err.code === 'auth/invalid-credential'
       ) {
-        throw new Error('Incorrect password. Please enter the correct password for coselidurbar@gmail.com.');
+        throw new Error('Incorrect password. Please enter the correct password.');
       }
 
       if (err.code === 'auth/user-not-found') {
-        throw new Error('No account found for coselidurbar@gmail.com. Please click Sign Up to register your password.');
+        throw new Error('No account found for this email. Please click Sign Up to register your password.');
       }
 
       if (err.code === 'auth/too-many-requests') {
@@ -240,8 +251,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       throw new Error('Please enter both email and password.');
     }
 
-    if (normEmail !== BOOTSTRAP_ADMIN_EMAIL) {
-      throw new Error('Sign up is restricted. Only coselidurbar@gmail.com is authorized to register an account.');
+    const isAuth = await checkEmailAuthorizedPreflight(normEmail);
+    if (!isAuth) {
+      throw new Error(`Registration Denied: Access is strictly restricted to coselidurbar@gmail.com. (${normEmail} is not authorized).`);
     }
 
     if (pass.length < 6) {
@@ -251,13 +263,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       const res = await createUserWithEmailAndPassword(auth, normEmail, pass);
       if (res.user) {
-        await syncUserProfile(res.user, name, 'Admin');
+        const allowed = await syncUserProfile(res.user, name, 'Admin');
+        if (!allowed) {
+          await signOut(auth);
+          throw new Error(`Registration Denied: ${normEmail} is not authorized.`);
+        }
         await setSessionTokenInFirestore(res.user);
         setCurrentUser(res.user);
       }
     } catch (err: any) {
       if (err.code === 'auth/email-already-in-use') {
-        throw new Error('An account for coselidurbar@gmail.com already exists. Please switch to Sign In and enter your password.');
+        throw new Error(`An account for ${normEmail} already exists. Please switch to Sign In and enter your password.`);
       }
       if (err.code === 'auth/invalid-email') {
         throw new Error('Please enter a valid email address.');
@@ -276,19 +292,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const res = await signInWithPopup(auth, provider);
       if (res.user) {
         const normEmail = (res.user.email || '').trim().toLowerCase();
-        if (normEmail !== BOOTSTRAP_ADMIN_EMAIL) {
+        const allowed = await syncUserProfile(res.user, res.user.displayName || undefined);
+        if (!allowed) {
           await signOut(auth);
-          throw new Error('Access is restricted. Only coselidurbar@gmail.com is authorized to sign in with Google.');
+          setCurrentUser(null);
+          setUserProfile(null);
+          setHasTeamAccess(false);
+          throw new Error(`Access Denied: Google account (${normEmail}) is not authorized. Only coselidurbar@gmail.com is allowed.`);
         }
-        await syncUserProfile(res.user, res.user.displayName || undefined, 'Admin');
         await setSessionTokenInFirestore(res.user);
         setCurrentUser(res.user);
       }
     } catch (err: any) {
-      console.error('Google Sign-In Error:', err);
-      if (err.code === 'auth/popup-closed-by-user') {
-        throw new Error('Google Sign-In popup was closed before completing.');
+      if (err.code === 'auth/popup-closed-by-user' || err.code === 'auth/cancelled-popup-request') {
+        console.info('Google Sign-In popup closed by user.');
+        const cancelErr = new Error('Sign-In cancelled. The popup was closed.');
+        (cancelErr as any).code = err.code;
+        throw cancelErr;
       }
+      if (err.message?.includes('Access Denied')) {
+        console.warn('Google Sign-In Access Denied:', err.message);
+        throw err;
+      }
+      console.error('Google Sign-In Error:', err);
       if (err.code === 'auth/popup-blocked') {
         throw new Error('Google Sign-In popup was blocked by browser settings. Please allow popups.');
       }

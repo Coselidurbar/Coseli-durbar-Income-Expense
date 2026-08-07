@@ -21,6 +21,15 @@ export const AuthScreen: React.FC<{ onShowToast: (msg: string, type?: 'success' 
       await loginWithGoogle();
       onShowToast('Signed in with Google successfully!', 'success');
     } catch (err: any) {
+      if (
+        err.code === 'auth/popup-closed-by-user' ||
+        err.code === 'auth/cancelled-popup-request' ||
+        err.message?.includes('cancelled') ||
+        err.message?.includes('closed')
+      ) {
+        // User voluntarily closed the popup window - do not display high-severity error toast
+        return;
+      }
       const msg = err.message || 'Google Sign-In failed.';
       setErrorMsg(msg);
       onShowToast(msg, 'error');
@@ -107,12 +116,12 @@ export const AuthScreen: React.FC<{ onShowToast: (msg: string, type?: 'success' 
           <div className="flex items-center justify-between border-b border-stone-100 pb-3">
             <div>
               <h2 className="text-base font-extrabold text-stone-900">
-                {mode === 'signup' ? 'Create Admin Account' : 'Admin Portal Access'}
+                {mode === 'signup' ? 'Workspace Registration' : 'Authorized Sign In'}
               </h2>
               <p className="text-[11px] text-stone-500">
                 {mode === 'signup'
-                  ? 'Register your account credentials with Firebase'
-                  : 'Enter your account email and password to sign in'}
+                  ? 'Register credentials for coselidurbar@gmail.com'
+                  : 'Restricted strictly to coselidurbar@gmail.com'}
               </p>
             </div>
             <span className="px-2.5 py-1 text-[10px] font-bold bg-orange-100 text-orange-700 rounded-full uppercase tracking-wider flex items-center gap-1">
