@@ -1,5 +1,21 @@
 import React, { useState, useEffect } from 'react';
-import { AppSettings, TeamInviteRecord, TeamMemberDoc } from '../../types';
+import {
+  AppSettings,
+  TeamInviteRecord,
+  TeamMemberDoc,
+  AlertThresholds,
+  StatusStageItem,
+  DashboardWidgetItem,
+  CustomFieldDef,
+} from '../../types';
+import {
+  getAlertThresholds,
+  getStatusStages,
+  getDashboardWidgets,
+  getCustomFields,
+  DEFAULT_STATUS_STAGES,
+  DEFAULT_DASHBOARD_WIDGETS,
+} from '../../utils/settingsDefaults';
 import { useAuth, BOOTSTRAP_ADMIN_EMAIL } from '../../context/AuthContext';
 import { db, DEFAULT_BUSINESS_ID } from '../../lib/firebase';
 import { MODULE_ITEMS } from '../common/Sidebar';
@@ -39,6 +55,13 @@ import {
   Sparkles,
   Layers,
   Sliders,
+  AlertTriangle,
+  LayoutGrid,
+  FormInput,
+  ArrowUp,
+  ArrowDown,
+  Info,
+  HelpCircle,
 } from 'lucide-react';
 
 interface SettingsViewProps {
@@ -52,7 +75,18 @@ export function SettingsView({ settings = {} as AppSettings, onUpdateSettings, o
   const { userProfile } = useAuth();
   const isAdmin = userProfile?.role === 'Admin';
 
-  const [activeTab, setActiveTab] = useState<'business' | 'dropdowns' | 'delivery' | 'navigation' | 'team' | 'backup'>('business');
+  const [activeTab, setActiveTab] = useState<
+    | 'business'
+    | 'dropdowns'
+    | 'delivery'
+    | 'navigation'
+    | 'alerts'
+    | 'stages'
+    | 'widgets'
+    | 'customFields'
+    | 'team'
+    | 'backup'
+  >('business');
 
   // Business Profile & Invoicing
   const [businessName, setBusinessName] = useState(settings.businessName || 'Coseli Durbar');
@@ -119,6 +153,45 @@ export function SettingsView({ settings = {} as AppSettings, onUpdateSettings, o
   const [hiddenModules, setHiddenModules] = useState<string[]>(settings.hiddenModules || []);
   const [moduleCustomLabels, setModuleCustomLabels] = useState<Record<string, string>>(settings.moduleCustomLabels || {});
 
+  // 1. Alert Thresholds State
+  const [alertThresholds, setAlertThresholds] = useState<AlertThresholds>(() => getAlertThresholds(settings));
+
+  // 2. Status & Stages State
+  const [statusStages, setStatusStages] = useState<Record<string, StatusStageItem[]>>(() => {
+    const map: Record<string, StatusStageItem[]> = {};
+    Object.keys(DEFAULT_STATUS_STAGES).forEach((k) => {
+      map[k] = getStatusStages(settings, k);
+    });
+    return map;
+  });
+  const [selectedStageModule, setSelectedStageModule] = useState<string>('orderStatus');
+  const [isAddStageModalOpen, setIsAddStageModalOpen] = useState(false);
+  const [editingStage, setEditingStage] = useState<StatusStageItem | null>(null);
+  const [stageFormLabel, setStageFormLabel] = useState('');
+  const [stageFormColor, setStageFormColor] = useState('#3b82f6');
+  const [deleteStageConfirm, setDeleteStageConfirm] = useState<{ moduleKey: string; stageId: string; label: string } | null>(null);
+
+  // 3. Dashboard Widgets State
+  const [dashboardWidgets, setDashboardWidgets] = useState<DashboardWidgetItem[]>(() => getDashboardWidgets(settings));
+
+  // 4. Custom Fields State
+  const [customFields, setCustomFields] = useState<Record<string, CustomFieldDef[]>>(() => {
+    const map: Record<string, CustomFieldDef[]> = {};
+    const modules = ['orders', 'products', 'customers', 'inventory', 'giftIdeas', 'digitalGifts', 'suppliers', 'collaborators'];
+    modules.forEach((m) => {
+      map[m] = getCustomFields(settings, m);
+    });
+    return map;
+  });
+  const [selectedCFModule, setSelectedCFModule] = useState<string>('orders');
+  const [isCFModalOpen, setIsCFModalOpen] = useState(false);
+  const [editingCF, setEditingCF] = useState<CustomFieldDef | null>(null);
+  const [cfLabel, setCfLabel] = useState('');
+  const [cfType, setCfType] = useState<'text' | 'number' | 'date' | 'boolean' | 'select'>('text');
+  const [cfRequired, setCfRequired] = useState(false);
+  const [cfOptionsStr, setCfOptionsStr] = useState('');
+  const [deleteCFConfirm, setDeleteCFConfirm] = useState<{ moduleKey: string; fieldId: string; label: string } | null>(null);
+
   // Edit Option State (for inline list editing)
   const [editingKey, setEditingKey] = useState<string | null>(null); // e.g. "productCategories-0"
   const [editingValue, setEditingValue] = useState<string>('');
@@ -170,6 +243,23 @@ export function SettingsView({ settings = {} as AppSettings, onUpdateSettings, o
     if (settings.deliveryLocations) setDeliveryLocations(settings.deliveryLocations);
     if (settings.hiddenModules) setHiddenModules(settings.hiddenModules);
     if (settings.moduleCustomLabels) setModuleCustomLabels(settings.moduleCustomLabels);
+    if (settings.alertThresholds) setAlertThresholds(getAlertThresholds(settings));
+    if (settings.statusStages) {
+      const map: Record<string, StatusStageItem[]> = {};
+      Object.keys(DEFAULT_STATUS_STAGES).forEach((k) => {
+        map[k] = getStatusStages(settings, k);
+      });
+      setStatusStages(map);
+    }
+    if (settings.dashboardWidgets) setDashboardWidgets(getDashboardWidgets(settings));
+    if (settings.customFields) {
+      const map: Record<string, CustomFieldDef[]> = {};
+      const modules = ['orders', 'products', 'customers', 'inventory', 'giftIdeas', 'digitalGifts', 'suppliers', 'collaborators'];
+      modules.forEach((m) => {
+        map[m] = getCustomFields(settings, m);
+      });
+      setCustomFields(map);
+    }
   }, [settings]);
 
   // Subscribe to Team Members and Invites
@@ -439,6 +529,203 @@ export function SettingsView({ settings = {} as AppSettings, onUpdateSettings, o
     }));
   };
 
+  // 1. Alert Thresholds Handler
+  const handleSaveAlertThresholds = async () => {
+    setIsSaving(true);
+    try {
+      await onUpdateSettings({ alertThresholds });
+      showToast('Alert Thresholds saved successfully!');
+    } catch (err) {
+      showToast('Failed to save Alert Thresholds.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  // 2. Status & Stages Handlers
+  const handleSaveStatusStages = async () => {
+    setIsSaving(true);
+    try {
+      await onUpdateSettings({ statusStages });
+      showToast('Workflow Stages & Statuses saved successfully!');
+    } catch (err) {
+      showToast('Failed to save Workflow Stages.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleMoveStage = (moduleKey: string, index: number, direction: 'up' | 'down') => {
+    const list = [...(statusStages[moduleKey] || [])];
+    const targetIdx = direction === 'up' ? index - 1 : index + 1;
+    if (targetIdx < 0 || targetIdx >= list.length) return;
+
+    const temp = list[index];
+    list[index] = list[targetIdx];
+    list[targetIdx] = temp;
+
+    list.forEach((item, i) => { item.order = i; });
+    setStatusStages({ ...statusStages, [moduleKey]: list });
+  };
+
+  const handleSaveStageModal = () => {
+    if (!stageFormLabel.trim()) {
+      showToast('Stage label is required.');
+      return;
+    }
+    const moduleKey = selectedStageModule;
+    const list = [...(statusStages[moduleKey] || [])];
+
+    if (editingStage) {
+      const updated = list.map((st) =>
+        st.id === editingStage.id ? { ...st, label: stageFormLabel.trim(), color: stageFormColor } : st
+      );
+      setStatusStages({ ...statusStages, [moduleKey]: updated });
+      showToast(`Updated stage "${stageFormLabel.trim()}"`);
+    } else {
+      const newStage: StatusStageItem = {
+        id: stageFormLabel.trim(),
+        label: stageFormLabel.trim(),
+        color: stageFormColor,
+        order: list.length,
+      };
+      setStatusStages({ ...statusStages, [moduleKey]: [...list, newStage] });
+      showToast(`Added stage "${stageFormLabel.trim()}"`);
+    }
+
+    setIsAddStageModalOpen(false);
+    setEditingStage(null);
+    setStageFormLabel('');
+    setStageFormColor('#3b82f6');
+  };
+
+  const handleDeleteStage = (moduleKey: string, stageId: string) => {
+    const list = (statusStages[moduleKey] || []).filter((s) => s.id !== stageId);
+    list.forEach((item, i) => { item.order = i; });
+    setStatusStages({ ...statusStages, [moduleKey]: list });
+    setDeleteStageConfirm(null);
+    showToast('Stage removed. Click "Save Workflow Stages" to commit changes.');
+  };
+
+  // 3. Dashboard Widgets Handlers
+  const handleSaveDashboardWidgets = async () => {
+    setIsSaving(true);
+    try {
+      await onUpdateSettings({ dashboardWidgets });
+      showToast('Dashboard Widget layout saved successfully!');
+    } catch (err) {
+      showToast('Failed to save Dashboard Widget layout.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleMoveWidget = (index: number, direction: 'up' | 'down') => {
+    const list = [...dashboardWidgets];
+    const targetIdx = direction === 'up' ? index - 1 : index + 1;
+    if (targetIdx < 0 || targetIdx >= list.length) return;
+
+    const temp = list[index];
+    list[index] = list[targetIdx];
+    list[targetIdx] = temp;
+
+    list.forEach((w, i) => { w.order = i; });
+    setDashboardWidgets(list);
+  };
+
+  const handleToggleWidgetVisible = (widgetId: string) => {
+    const updated = dashboardWidgets.map((w) =>
+      w.widgetId === widgetId ? { ...w, visible: !w.visible } : w
+    );
+    setDashboardWidgets(updated);
+  };
+
+  // 4. Custom Fields Handlers
+  const handleSaveCustomFields = async () => {
+    setIsSaving(true);
+    try {
+      await onUpdateSettings({ customFields });
+      showToast('Custom Fields configuration saved successfully!');
+    } catch (err) {
+      showToast('Failed to save Custom Fields configuration.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleMoveCF = (moduleKey: string, index: number, direction: 'up' | 'down') => {
+    const list = [...(customFields[moduleKey] || [])];
+    const targetIdx = direction === 'up' ? index - 1 : index + 1;
+    if (targetIdx < 0 || targetIdx >= list.length) return;
+
+    const temp = list[index];
+    list[index] = list[targetIdx];
+    list[targetIdx] = temp;
+
+    list.forEach((f, i) => { f.order = i; });
+    setCustomFields({ ...customFields, [moduleKey]: list });
+  };
+
+  const handleSaveCFModal = () => {
+    if (!cfLabel.trim()) {
+      showToast('Field label is required.');
+      return;
+    }
+    const moduleKey = selectedCFModule;
+    const list = [...(customFields[moduleKey] || [])];
+
+    const optionsList = cfType === 'select'
+      ? cfOptionsStr.split(',').map((o) => o.trim()).filter(Boolean)
+      : undefined;
+
+    if (editingCF) {
+      const updated = list.map((f) =>
+        f.fieldId === editingCF.fieldId
+          ? {
+              ...f,
+              label: cfLabel.trim(),
+              type: cfType,
+              required: cfRequired,
+              options: optionsList,
+            }
+          : f
+      );
+      setCustomFields({ ...customFields, [moduleKey]: updated });
+      showToast(`Updated custom field "${cfLabel.trim()}"`);
+    } else {
+      const generatedId = cfLabel.toLowerCase().trim().replace(/[^a-z0-9]/g, '_');
+      const uniqueId = list.some((f) => f.fieldId === generatedId)
+        ? `${generatedId}_${Date.now().toString().slice(-4)}`
+        : generatedId;
+
+      const newCF: CustomFieldDef = {
+        fieldId: uniqueId,
+        label: cfLabel.trim(),
+        type: cfType,
+        required: cfRequired,
+        options: optionsList,
+        order: list.length,
+      };
+      setCustomFields({ ...customFields, [moduleKey]: [...list, newCF] });
+      showToast(`Added custom field "${cfLabel.trim()}"`);
+    }
+
+    setIsCFModalOpen(false);
+    setEditingCF(null);
+    setCfLabel('');
+    setCfType('text');
+    setCfRequired(false);
+    setCfOptionsStr('');
+  };
+
+  const handleDeleteCF = (moduleKey: string, fieldId: string) => {
+    const list = (customFields[moduleKey] || []).filter((f) => f.fieldId !== fieldId);
+    list.forEach((f, i) => { f.order = i; });
+    setCustomFields({ ...customFields, [moduleKey]: list });
+    setDeleteCFConfirm(null);
+    showToast('Custom field removed. Existing record data is retained in database.');
+  };
+
   if (!isAdmin) {
     return (
       <div className="bg-white p-12 rounded-3xl border border-stone-200 text-center space-y-4 max-w-md mx-auto my-12">
@@ -506,6 +793,42 @@ export function SettingsView({ settings = {} as AppSettings, onUpdateSettings, o
           >
             <Sliders className="w-3.5 h-3.5 text-orange-600" />
             <span>Modules & Sidebar</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('alerts')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer flex items-center gap-1.5 ${
+              activeTab === 'alerts' ? 'bg-white text-stone-900 shadow-xs' : 'text-stone-600 hover:text-stone-900'
+            }`}
+          >
+            <AlertTriangle className="w-3.5 h-3.5 text-orange-600" />
+            <span>Alert Thresholds</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('stages')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer flex items-center gap-1.5 ${
+              activeTab === 'stages' ? 'bg-white text-stone-900 shadow-xs' : 'text-stone-600 hover:text-stone-900'
+            }`}
+          >
+            <Layers className="w-3.5 h-3.5 text-orange-600" />
+            <span>Status & Stages</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('widgets')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer flex items-center gap-1.5 ${
+              activeTab === 'widgets' ? 'bg-white text-stone-900 shadow-xs' : 'text-stone-600 hover:text-stone-900'
+            }`}
+          >
+            <LayoutGrid className="w-3.5 h-3.5 text-orange-600" />
+            <span>Dashboard Widgets</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('customFields')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer flex items-center gap-1.5 ${
+              activeTab === 'customFields' ? 'bg-white text-stone-900 shadow-xs' : 'text-stone-600 hover:text-stone-900'
+            }`}
+          >
+            <FormInput className="w-3.5 h-3.5 text-orange-600" />
+            <span>Custom Fields</span>
           </button>
           <button
             onClick={() => setActiveTab('team')}
@@ -983,6 +1306,495 @@ export function SettingsView({ settings = {} as AppSettings, onUpdateSettings, o
         </div>
       )}
 
+      {/* ALERT THRESHOLDS TAB */}
+      {activeTab === 'alerts' && (
+        <form onSubmit={(e) => { e.preventDefault(); handleSaveAlertThresholds(); }} className="bg-white p-6 rounded-3xl border border-stone-200/80 shadow-xs space-y-6">
+          <div className="flex items-center justify-between pb-3 border-b border-stone-100">
+            <div>
+              <h2 className="text-base font-bold text-stone-900 flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-[#FF6D00]" />
+                <span>Alert & Performance Thresholds</span>
+              </h2>
+              <p className="text-xs text-stone-500 mt-0.5">
+                Configure automated warnings, low-stock triggers, slow-mover timing, and overdue order limits across the workspace.
+              </p>
+            </div>
+            <button
+              type="submit"
+              disabled={isSaving}
+              className="bg-[#FF6D00] hover:bg-[#E66200] disabled:opacity-50 text-white font-bold text-xs rounded-xl shadow-xs transition cursor-pointer flex items-center gap-1.5 px-4 py-2"
+            >
+              <Save className="w-3.5 h-3.5" />
+              <span>{isSaving ? 'Saving...' : 'Save Alert Thresholds'}</span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="p-4 bg-stone-50 rounded-2xl border border-stone-200/80 space-y-2">
+              <label className="block text-xs font-bold text-stone-900">
+                Low Stock Buffer (default)
+              </label>
+              <p className="text-[11px] text-stone-500">
+                Used as default Reorder Level suggestion when adding new Inventory items (existing per-item Reorder Level still overrides this).
+              </p>
+              <div className="flex items-center gap-2 pt-1">
+                <input
+                  type="number"
+                  min="0"
+                  value={alertThresholds.lowStockBuffer}
+                  onChange={(e) => setAlertThresholds({ ...alertThresholds, lowStockBuffer: Number(e.target.value) || 0 })}
+                  className="w-32 px-3 py-2 bg-white border border-stone-300 rounded-xl text-xs font-bold text-stone-900 focus:ring-2 focus:ring-orange-500"
+                />
+                <span className="text-xs font-medium text-stone-500">Units</span>
+              </div>
+            </div>
+
+            <div className="p-4 bg-stone-50 rounded-2xl border border-stone-200/80 space-y-2">
+              <label className="block text-xs font-bold text-stone-900">
+                Overdue Order Threshold (days)
+              </label>
+              <p className="text-[11px] text-stone-500">
+                Number of days past Delivery Date before an order counts as "overdue" in the Dashboard alerts strip. Default 0 (day after delivery date).
+              </p>
+              <div className="flex items-center gap-2 pt-1">
+                <input
+                  type="number"
+                  min="0"
+                  value={alertThresholds.overdueOrderDays}
+                  onChange={(e) => setAlertThresholds({ ...alertThresholds, overdueOrderDays: Number(e.target.value) || 0 })}
+                  className="w-32 px-3 py-2 bg-white border border-stone-300 rounded-xl text-xs font-bold text-stone-900 focus:ring-2 focus:ring-orange-500"
+                />
+                <span className="text-xs font-medium text-stone-500">Days</span>
+              </div>
+            </div>
+
+            <div className="p-4 bg-stone-50 rounded-2xl border border-stone-200/80 space-y-2">
+              <label className="block text-xs font-bold text-stone-900">
+                Unpaid Order Threshold (days)
+              </label>
+              <p className="text-[11px] text-stone-500">
+                Number of days an order stays Unpaid before it triggers the Dashboard alert. Default 3.
+              </p>
+              <div className="flex items-center gap-2 pt-1">
+                <input
+                  type="number"
+                  min="0"
+                  value={alertThresholds.unpaidOrderDays}
+                  onChange={(e) => setAlertThresholds({ ...alertThresholds, unpaidOrderDays: Number(e.target.value) || 0 })}
+                  className="w-32 px-3 py-2 bg-white border border-stone-300 rounded-xl text-xs font-bold text-stone-900 focus:ring-2 focus:ring-orange-500"
+                />
+                <span className="text-xs font-medium text-stone-500">Days</span>
+              </div>
+            </div>
+
+            <div className="p-4 bg-stone-50 rounded-2xl border border-stone-200/80 space-y-2">
+              <label className="block text-xs font-bold text-stone-900">
+                Slow Mover Threshold (days)
+              </label>
+              <p className="text-[11px] text-stone-500">
+                Number of days with zero or low sales before a product appears in the "Slow Movers" watchlist. Default 60.
+              </p>
+              <div className="flex items-center gap-2 pt-1">
+                <input
+                  type="number"
+                  min="1"
+                  value={alertThresholds.slowMoverDays}
+                  onChange={(e) => setAlertThresholds({ ...alertThresholds, slowMoverDays: Number(e.target.value) || 30 })}
+                  className="w-32 px-3 py-2 bg-white border border-stone-300 rounded-xl text-xs font-bold text-stone-900 focus:ring-2 focus:ring-orange-500"
+                />
+                <span className="text-xs font-medium text-stone-500">Days</span>
+              </div>
+            </div>
+
+            <div className="p-4 bg-stone-50 rounded-2xl border border-stone-200/80 space-y-2 md:col-span-2">
+              <label className="block text-xs font-bold text-stone-900">
+                Low Margin Alert (%)
+              </label>
+              <p className="text-[11px] text-stone-500">
+                If a product's Profit Margin % or an order's implied margin falls below this number, flag it with a small warning badge on that record. Default 20.
+              </p>
+              <div className="flex items-center gap-2 pt-1">
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  value={alertThresholds.lowMarginPercent}
+                  onChange={(e) => setAlertThresholds({ ...alertThresholds, lowMarginPercent: Number(e.target.value) || 0 })}
+                  className="w-32 px-3 py-2 bg-white border border-stone-300 rounded-xl text-xs font-bold text-stone-900 focus:ring-2 focus:ring-orange-500"
+                />
+                <span className="text-xs font-medium text-stone-500">% Profit Margin</span>
+              </div>
+            </div>
+          </div>
+        </form>
+      )}
+
+      {/* STATUS & STAGES TAB */}
+      {activeTab === 'stages' && (
+        <div className="bg-white p-6 rounded-3xl border border-stone-200/80 shadow-xs space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-stone-100">
+            <div>
+              <h2 className="text-base font-bold text-stone-900 flex items-center gap-2">
+                <Layers className="w-4 h-4 text-[#FF6D00]" />
+                <span>Workflow Stages & Status Pipelines</span>
+              </h2>
+              <p className="text-xs text-stone-500 mt-0.5">
+                Customize workflow stages, colors, and order for Kanban boards, badges, and filters across modules.
+              </p>
+            </div>
+            <button
+              onClick={handleSaveStatusStages}
+              disabled={isSaving}
+              className="bg-[#FF6D00] hover:bg-[#E66200] disabled:opacity-50 text-white font-bold text-xs rounded-xl shadow-xs transition cursor-pointer flex items-center gap-1.5 px-4 py-2 shrink-0 self-start sm:self-auto"
+            >
+              <Save className="w-3.5 h-3.5" />
+              <span>{isSaving ? 'Saving...' : 'Save Workflow Stages'}</span>
+            </button>
+          </div>
+
+          {/* Module Pipeline Selector */}
+          <div className="flex flex-wrap items-center gap-2 border-b border-stone-200 pb-3">
+            {[
+              { id: 'orderStatus', name: 'Order Status' },
+              { id: 'paymentStatus', name: 'Payment Status' },
+              { id: 'contentPlannerTypes', name: 'Content Planner Types' },
+              { id: 'checklistStatus', name: 'Checklist Status' },
+              { id: 'digitalGiftTiers', name: 'Digital Gift Tiers' },
+              { id: 'giftIdeaStatus', name: 'Gift Idea Status' },
+              { id: 'returnsStatus', name: 'Returns & Feedback' },
+            ].map((m) => (
+              <button
+                key={m.id}
+                onClick={() => setSelectedStageModule(m.id)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+                  selectedStageModule === m.id
+                    ? 'bg-stone-900 text-white shadow-xs'
+                    : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
+                }`}
+              >
+                {m.name}
+              </button>
+            ))}
+          </div>
+
+          {/* Stage List for Selected Module */}
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-extrabold uppercase tracking-wider text-stone-700">
+                Current Stages for Pipeline
+              </h3>
+              <button
+                onClick={() => {
+                  setEditingStage(null);
+                  setStageFormLabel('');
+                  setStageFormColor('#3b82f6');
+                  setIsAddStageModalOpen(true);
+                }}
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-stone-900 hover:bg-black text-white text-xs font-bold rounded-xl transition cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5 text-orange-400" />
+                <span>Add New Stage</span>
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              {(statusStages[selectedStageModule] || []).map((stage, idx, arr) => (
+                <div
+                  key={stage.id}
+                  className="flex items-center justify-between p-3 bg-stone-50 border border-stone-200/80 rounded-2xl"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() => handleMoveStage(selectedStageModule, idx, 'up')}
+                        className="p-1 hover:bg-stone-200 disabled:opacity-30 rounded text-stone-600 cursor-pointer"
+                        title="Move Up"
+                      >
+                        <ArrowUp className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === arr.length - 1}
+                        onClick={() => handleMoveStage(selectedStageModule, idx, 'down')}
+                        className="p-1 hover:bg-stone-200 disabled:opacity-30 rounded text-stone-600 cursor-pointer"
+                        title="Move Down"
+                      >
+                        <ArrowDown className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+
+                    <span
+                      className="px-3 py-1 rounded-full text-xs font-bold text-white shadow-2xs"
+                      style={{ backgroundColor: stage.color }}
+                    >
+                      {stage.label}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingStage(stage);
+                        setStageFormLabel(stage.label);
+                        setStageFormColor(stage.color);
+                        setIsAddStageModalOpen(true);
+                      }}
+                      className="p-1.5 hover:bg-stone-200 rounded-lg text-stone-600 transition cursor-pointer"
+                      title="Edit Stage"
+                    >
+                      <Edit2 className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeleteStageConfirm({ moduleKey: selectedStageModule, stageId: stage.id, label: stage.label })}
+                      className="p-1.5 hover:bg-red-50 text-stone-400 hover:text-red-600 rounded-lg transition cursor-pointer"
+                      title="Delete Stage"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* DASHBOARD WIDGETS TAB */}
+      {activeTab === 'widgets' && (
+        <div className="bg-white p-6 rounded-3xl border border-stone-200/80 shadow-xs space-y-6">
+          <div className="flex items-center justify-between pb-3 border-b border-stone-100">
+            <div>
+              <h2 className="text-base font-bold text-stone-900 flex items-center gap-2">
+                <LayoutGrid className="w-4 h-4 text-[#FF6D00]" />
+                <span>Dashboard Widgets & Section Layout</span>
+              </h2>
+              <p className="text-xs text-stone-500 mt-0.5">
+                Toggle widget visibility and reorder how sections render on the Dashboard overview.
+              </p>
+            </div>
+            <button
+              onClick={handleSaveDashboardWidgets}
+              disabled={isSaving}
+              className="bg-[#FF6D00] hover:bg-[#E66200] disabled:opacity-50 text-white font-bold text-xs rounded-xl shadow-xs transition cursor-pointer flex items-center gap-1.5 px-4 py-2"
+            >
+              <Save className="w-3.5 h-3.5" />
+              <span>{isSaving ? 'Saving...' : 'Save Widget Layout'}</span>
+            </button>
+          </div>
+
+          <div className="space-y-2">
+            {dashboardWidgets.map((widget, idx) => (
+              <div
+                key={widget.widgetId}
+                className={`flex items-center justify-between p-3.5 rounded-2xl border transition ${
+                  widget.visible
+                    ? 'bg-white border-stone-200 shadow-2xs'
+                    : 'bg-stone-50 border-stone-200/60 opacity-60'
+                }`}
+              >
+                <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      disabled={idx === 0}
+                      onClick={() => handleMoveWidget(idx, 'up')}
+                      className="p-1 hover:bg-stone-100 disabled:opacity-30 rounded text-stone-600 cursor-pointer"
+                      title="Move Up"
+                    >
+                      <ArrowUp className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={idx === dashboardWidgets.length - 1}
+                      onClick={() => handleMoveWidget(idx, 'down')}
+                      className="p-1 hover:bg-stone-100 disabled:opacity-30 rounded text-stone-600 cursor-pointer"
+                      title="Move Down"
+                    >
+                      <ArrowDown className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <span className="text-xs font-bold text-stone-900">{widget.label}</span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => handleToggleWidgetVisible(widget.widgetId)}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+                    widget.visible
+                      ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                      : 'bg-stone-200 text-stone-600 hover:bg-stone-300'
+                  }`}
+                >
+                  {widget.visible ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                  <span>{widget.visible ? 'Visible' : 'Hidden'}</span>
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* CUSTOM FIELDS TAB */}
+      {activeTab === 'customFields' && (
+        <div className="bg-white p-6 rounded-3xl border border-stone-200/80 shadow-xs space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-stone-100">
+            <div>
+              <h2 className="text-base font-bold text-stone-900 flex items-center gap-2">
+                <FormInput className="w-4 h-4 text-[#FF6D00]" />
+                <span>Custom Workspace Fields Manager</span>
+              </h2>
+              <p className="text-xs text-stone-500 mt-0.5">
+                Define custom input fields for any module. These fields appear automatically in Add/Edit modals and record cards.
+              </p>
+            </div>
+            <button
+              onClick={handleSaveCustomFields}
+              disabled={isSaving}
+              className="bg-[#FF6D00] hover:bg-[#E66200] disabled:opacity-50 text-white font-bold text-xs rounded-xl shadow-xs transition cursor-pointer flex items-center gap-1.5 px-4 py-2 shrink-0 self-start sm:self-auto"
+            >
+              <Save className="w-3.5 h-3.5" />
+              <span>{isSaving ? 'Saving...' : 'Save Custom Fields Config'}</span>
+            </button>
+          </div>
+
+          {/* Module Picker */}
+          <div className="flex flex-wrap items-center gap-2 border-b border-stone-200 pb-3">
+            {[
+              { id: 'orders', name: 'Orders' },
+              { id: 'products', name: 'Products' },
+              { id: 'customers', name: 'Customers' },
+              { id: 'inventory', name: 'Inventory' },
+              { id: 'giftIdeas', name: 'Gift Ideas' },
+              { id: 'digitalGifts', name: 'Digital Gifts' },
+              { id: 'suppliers', name: 'Suppliers' },
+              { id: 'collaborators', name: 'Collaborators' },
+            ].map((m) => (
+              <button
+                key={m.id}
+                onClick={() => setSelectedCFModule(m.id)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+                  selectedCFModule === m.id
+                    ? 'bg-stone-900 text-white shadow-xs'
+                    : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
+                }`}
+              >
+                {m.name}
+              </button>
+            ))}
+          </div>
+
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-extrabold uppercase tracking-wider text-stone-700">
+                Fields Configured for Module
+              </h3>
+              <button
+                onClick={() => {
+                  setEditingCF(null);
+                  setCfLabel('');
+                  setCfType('text');
+                  setCfRequired(false);
+                  setCfOptionsStr('');
+                  setIsCFModalOpen(true);
+                }}
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-stone-900 hover:bg-black text-white text-xs font-bold rounded-xl transition cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5 text-orange-400" />
+                <span>Add Custom Field</span>
+              </button>
+            </div>
+
+            {(!customFields[selectedCFModule] || customFields[selectedCFModule].length === 0) ? (
+              <div className="p-8 text-center bg-stone-50 border border-dashed border-stone-200 rounded-2xl">
+                <p className="text-xs text-stone-500 font-medium">No custom fields defined for this module yet.</p>
+                <p className="text-[11px] text-stone-400 mt-1">Click "Add Custom Field" above to create one!</p>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {customFields[selectedCFModule].map((field, idx, arr) => (
+                  <div
+                    key={field.fieldId}
+                    className="flex items-center justify-between p-3.5 bg-stone-50 border border-stone-200/80 rounded-2xl"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={idx === 0}
+                          onClick={() => handleMoveCF(selectedCFModule, idx, 'up')}
+                          className="p-1 hover:bg-stone-200 disabled:opacity-30 rounded text-stone-600 cursor-pointer"
+                          title="Move Up"
+                        >
+                          <ArrowUp className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={idx === arr.length - 1}
+                          onClick={() => handleMoveCF(selectedCFModule, idx, 'down')}
+                          className="p-1 hover:bg-stone-200 disabled:opacity-30 rounded text-stone-600 cursor-pointer"
+                          title="Move Down"
+                        >
+                          <ArrowDown className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-bold text-stone-900">{field.label}</span>
+                          <span className="px-2 py-0.5 bg-stone-200 text-stone-700 rounded-full text-[10px] font-bold uppercase">
+                            {field.type}
+                          </span>
+                          {field.required && (
+                            <span className="px-2 py-0.5 bg-rose-100 text-rose-700 rounded-full text-[10px] font-bold">
+                              Required
+                            </span>
+                          )}
+                        </div>
+                        {field.type === 'select' && field.options && field.options.length > 0 && (
+                          <p className="text-[10px] text-stone-500 mt-0.5">
+                            Options: {field.options.join(', ')}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingCF(field);
+                          setCfLabel(field.label);
+                          setCfType(field.type);
+                          setCfRequired(Boolean(field.required));
+                          setCfOptionsStr((field.options || []).join(', '));
+                          setIsCFModalOpen(true);
+                        }}
+                        className="p-1.5 hover:bg-stone-200 rounded-lg text-stone-600 transition cursor-pointer"
+                        title="Edit Field"
+                      >
+                        <Edit2 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeleteCFConfirm({ moduleKey: selectedCFModule, fieldId: field.fieldId, label: field.label })}
+                        className="p-1.5 hover:bg-red-50 text-stone-400 hover:text-red-600 rounded-lg transition cursor-pointer"
+                        title="Delete Field"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* 5. Team & Access Control Tab */}
       {activeTab === 'team' && (
         <div className="space-y-6">
@@ -1153,6 +1965,213 @@ export function SettingsView({ settings = {} as AppSettings, onUpdateSettings, o
             <Download className="w-4 h-4 text-orange-400" />
             <span>Download Complete JSON Backup</span>
           </button>
+        </div>
+      )}
+
+      {/* ADD / EDIT STAGE MODAL */}
+      {isAddStageModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl p-6 max-w-md w-full shadow-2xl space-y-4">
+            <h3 className="text-base font-bold text-stone-900">
+              {editingStage ? 'Edit Workflow Stage' : 'Add New Workflow Stage'}
+            </h3>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-bold text-stone-700 mb-1">Stage Label</label>
+                <input
+                  type="text"
+                  value={stageFormLabel}
+                  onChange={(e) => setStageFormLabel(e.target.value)}
+                  placeholder="e.g. In Review, Dispatched"
+                  className="w-full px-3 py-2 border border-stone-300 rounded-xl text-xs focus:ring-2 focus:ring-orange-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-stone-700 mb-1">Badge Color</label>
+                <div className="flex items-center gap-2 mb-2">
+                  <input
+                    type="color"
+                    value={stageFormColor}
+                    onChange={(e) => setStageFormColor(e.target.value)}
+                    className="w-8 h-8 rounded-lg cursor-pointer border border-stone-300"
+                  />
+                  <input
+                    type="text"
+                    value={stageFormColor}
+                    onChange={(e) => setStageFormColor(e.target.value)}
+                    className="px-3 py-1.5 border border-stone-300 rounded-xl text-xs font-mono"
+                  />
+                </div>
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {['#f59e0b', '#3b82f6', '#10b981', '#ef4444', '#8b5cf6', '#ec4899', '#f97316', '#6b7280', '#0891b2'].map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => setStageFormColor(c)}
+                      className="w-6 h-6 rounded-full border border-black/10 cursor-pointer hover:scale-110 transition"
+                      style={{ backgroundColor: c }}
+                    />
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-3">
+              <button
+                type="button"
+                onClick={() => setIsAddStageModalOpen(false)}
+                className="px-4 py-2 bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-bold rounded-xl"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveStageModal}
+                className="px-4 py-2 bg-[#FF6D00] hover:bg-[#E66200] text-white text-xs font-bold rounded-xl shadow-xs"
+              >
+                Save Stage
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* DELETE STAGE CONFIRMATION MODAL */}
+      {deleteStageConfirm && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl p-6 max-w-sm w-full shadow-2xl space-y-4">
+            <h3 className="text-base font-bold text-stone-900">Delete Stage "{deleteStageConfirm.label}"?</h3>
+            <p className="text-xs text-stone-600">
+              Removing this stage from the pipeline definition will hide it from active dropdowns. Records currently assigned to this stage will retain their value in Firestore.
+            </p>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setDeleteStageConfirm(null)}
+                className="px-4 py-2 bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-bold rounded-xl"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDeleteStage(deleteStageConfirm.moduleKey, deleteStageConfirm.stageId)}
+                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl shadow-xs"
+              >
+                Confirm Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ADD / EDIT CUSTOM FIELD MODAL */}
+      {isCFModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl p-6 max-w-md w-full shadow-2xl space-y-4">
+            <h3 className="text-base font-bold text-stone-900">
+              {editingCF ? 'Edit Custom Field' : 'Add New Custom Field'}
+            </h3>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-bold text-stone-700 mb-1">Field Label</label>
+                <input
+                  type="text"
+                  value={cfLabel}
+                  onChange={(e) => setCfLabel(e.target.value)}
+                  placeholder="e.g. Gift Wrap Note, Vendor ID"
+                  className="w-full px-3 py-2 border border-stone-300 rounded-xl text-xs focus:ring-2 focus:ring-orange-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-stone-700 mb-1">Field Type</label>
+                <select
+                  value={cfType}
+                  onChange={(e) => setCfType(e.target.value as any)}
+                  className="w-full px-3 py-2 border border-stone-300 rounded-xl text-xs font-medium focus:ring-2 focus:ring-orange-500 bg-white"
+                >
+                  <option value="text">Text Input</option>
+                  <option value="number">Numeric Input</option>
+                  <option value="date">Date Picker</option>
+                  <option value="boolean">Yes / No Toggle</option>
+                  <option value="select">Dropdown Options</option>
+                </select>
+              </div>
+
+              {cfType === 'select' && (
+                <div>
+                  <label className="block text-xs font-bold text-stone-700 mb-1">
+                    Dropdown Options (comma separated)
+                  </label>
+                  <input
+                    type="text"
+                    value={cfOptionsStr}
+                    onChange={(e) => setCfOptionsStr(e.target.value)}
+                    placeholder="e.g. Red Box, Blue Box, Wooden Box"
+                    className="w-full px-3 py-2 border border-stone-300 rounded-xl text-xs focus:ring-2 focus:ring-orange-500"
+                  />
+                </div>
+              )}
+
+              <label className="flex items-center gap-2 cursor-pointer pt-1">
+                <input
+                  type="checkbox"
+                  checked={cfRequired}
+                  onChange={(e) => setCfRequired(e.target.checked)}
+                  className="w-4 h-4 text-orange-600 rounded focus:ring-orange-500"
+                />
+                <span className="text-xs font-bold text-stone-700">Required field in forms?</span>
+              </label>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-3">
+              <button
+                type="button"
+                onClick={() => setIsCFModalOpen(false)}
+                className="px-4 py-2 bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-bold rounded-xl"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveCFModal}
+                className="px-4 py-2 bg-[#FF6D00] hover:bg-[#E66200] text-white text-xs font-bold rounded-xl shadow-xs"
+              >
+                Save Custom Field
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* DELETE CUSTOM FIELD CONFIRMATION MODAL */}
+      {deleteCFConfirm && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl p-6 max-w-sm w-full shadow-2xl space-y-4">
+            <h3 className="text-base font-bold text-stone-900">Delete Custom Field "{deleteCFConfirm.label}"?</h3>
+            <p className="text-xs text-stone-600">
+              This field will no longer be shown in new entry forms. Any existing data previously saved on records will remain intact in Firestore.
+            </p>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setDeleteCFConfirm(null)}
+                className="px-4 py-2 bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-bold rounded-xl"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDeleteCF(deleteCFConfirm.moduleKey, deleteCFConfirm.fieldId)}
+                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl shadow-xs"
+              >
+                Confirm Delete
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

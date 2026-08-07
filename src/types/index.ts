@@ -28,6 +28,7 @@ export interface FinanceRecord {
   paymentMethod: 'Cash' | 'Online' | 'Bank Transfer' | string;
   notes?: string;
   orderId?: string;
+  customFields?: Record<string, any>;
   createdAt?: string;
   updatedAt?: string;
   updatedBy?: string;
@@ -40,10 +41,11 @@ export interface OrderRecord {
   customerName: string;
   productPackage: string;
   amount: number;
-  paymentStatus: 'Paid' | 'Unpaid';
-  orderStatus: 'Pending' | 'In Progress' | 'Delivered';
+  paymentStatus: 'Paid' | 'Unpaid' | string;
+  orderStatus: 'Pending' | 'In Progress' | 'Delivered' | string;
   deliveryDate: string; // YYYY-MM-DD
   notes?: string;
+  customFields?: Record<string, any>;
   createdAt?: string;
   updatedAt?: string;
   updatedBy?: string;
@@ -56,6 +58,7 @@ export interface ProductRecord {
   materialCost: number;
   sellingPrice: number;
   notes?: string;
+  customFields?: Record<string, any>;
   createdAt?: string;
   updatedAt?: string;
   updatedBy?: string;
@@ -64,12 +67,13 @@ export interface ProductRecord {
 export interface DigitalGiftRecord {
   id?: string;
   giftType: string; // e.g. Birthday Website, Proposal Website, Anniversary Website
-  packageTier: 'Basic' | 'Standard' | 'Premium';
+  packageTier: 'Basic' | 'Standard' | 'Premium' | string;
   features: string;
   price: number;
   deliveryTime: string;
   demoLink?: string;
-  status: 'Ready' | 'Not Started' | 'In Progress';
+  status: 'Ready' | 'Not Started' | 'In Progress' | string;
+  customFields?: Record<string, any>;
   createdAt?: string;
   updatedAt?: string;
   updatedBy?: string;
@@ -78,14 +82,15 @@ export interface DigitalGiftRecord {
 export interface GiftIdeaRecord {
   id?: string;
   name: string;
-  category: 'Tangible' | 'Digital';
+  category: 'Tangible' | 'Digital' | string;
   targetOccasion?: string;
   targetAudience?: string;
   estimatedCost?: number;
   sellingPrice?: number;
-  status: 'Idea' | 'Testing' | 'Launched' | 'Rejected';
-  priority: 'High' | 'Medium' | 'Low';
+  status: 'Idea' | 'Testing' | 'Launched' | 'Rejected' | string;
+  priority: 'High' | 'Medium' | 'Low' | string;
   notes?: string;
+  customFields?: Record<string, any>;
   createdAt?: string;
   updatedAt?: string;
   updatedBy?: string;
@@ -135,11 +140,12 @@ export interface ChecklistItemRecord {
 export interface CollaboratorRecord {
   id?: string;
   name: string;
-  type: 'Influencer' | 'Partner' | 'Vendor' | 'Other';
+  type: 'Influencer' | 'Partner' | 'Vendor' | 'Other' | string;
   contactInfo: string;
   niche?: string;
   collabIdea?: string;
   notes?: string;
+  customFields?: Record<string, any>;
   createdAt?: string;
   updatedAt?: string;
   updatedBy?: string;
@@ -158,6 +164,7 @@ export interface SupplierRecord {
   paymentTerms?: string;
   rating?: number; // 1-5
   notes?: string;
+  customFields?: Record<string, any>;
   createdAt?: string;
   updatedAt?: string;
   updatedBy?: string;
@@ -168,12 +175,13 @@ export interface CustomerFeedbackRecord {
   date: string; // YYYY-MM-DD
   customerName: string;
   orderNumber?: string;
-  type: 'Return Request' | 'Customer Review' | 'Replacement';
+  type: 'Return Request' | 'Customer Review' | 'Replacement' | string;
   rating?: number; // 1-5
   comment: string;
   refundAmount?: number;
   actionTaken?: string;
-  status: 'Open' | 'In Progress' | 'Resolved';
+  status: 'Open' | 'In Progress' | 'Resolved' | string;
+  customFields?: Record<string, any>;
   createdAt?: string;
   updatedAt?: string;
   updatedBy?: string;
@@ -186,9 +194,9 @@ export interface GoalKPIRecord {
   metricName: string;
   currentValue: number;
   targetValue: number;
-  unit: 'NPR' | 'Count' | '%';
+  unit: 'NPR' | 'Count' | '%' | string;
   targetDeadline?: string;
-  status: 'On Track' | 'Behind' | 'Achieved';
+  status: 'On Track' | 'Behind' | 'Achieved' | string;
   notes?: string;
   createdAt?: string;
   updatedAt?: string;
@@ -212,7 +220,7 @@ export type ActivityLogRecord = ActivityRecord;
 export interface InventoryRecord {
   id?: string;
   itemName: string;
-  type: 'Raw Material' | 'Finished Product';
+  type: 'Raw Material' | 'Finished Product' | string;
   currentStockQty: number;
   unit: string;
   reorderLevel: number;
@@ -220,6 +228,7 @@ export interface InventoryRecord {
   linkedSupplierName?: string;
   lastRestockedDate?: string;
   notes?: string;
+  customFields?: Record<string, any>;
   createdAt?: string;
   updatedAt?: string;
   updatedBy?: string;
@@ -233,6 +242,7 @@ export interface CustomerRecord {
   preferredContactMethod?: 'WhatsApp' | 'Phone Call' | 'Instagram DM' | 'Email' | 'Other' | string;
   tags?: string[];
   notes?: string;
+  customFields?: Record<string, any>;
   createdAt?: string;
   updatedAt?: string;
   updatedBy?: string;
@@ -262,6 +272,37 @@ export interface TeamMemberDoc {
   createdAt: any;
 }
 
+export interface AlertThresholds {
+  lowStockBuffer: number;
+  overdueOrderDays: number;
+  unpaidOrderDays: number;
+  slowMoverDays: number;
+  lowMarginPercent: number;
+}
+
+export interface StatusStageItem {
+  id: string;
+  label: string;
+  color: string;
+  order: number;
+}
+
+export interface DashboardWidgetItem {
+  widgetId: string;
+  label: string;
+  visible: boolean;
+  order: number;
+}
+
+export interface CustomFieldDef {
+  fieldId: string;
+  label: string;
+  type: 'text' | 'number' | 'date' | 'boolean' | 'select';
+  required?: boolean;
+  options?: string[];
+  order: number;
+}
+
 export interface AppSettings {
   id?: string;
   businessName: string;
@@ -289,6 +330,10 @@ export interface AppSettings {
   deliveryLocations?: { name: string; cost: number }[];
   hiddenModules?: string[];
   moduleCustomLabels?: Record<string, string>;
+  alertThresholds?: AlertThresholds;
+  statusStages?: Record<string, StatusStageItem[]>;
+  dashboardWidgets?: DashboardWidgetItem[];
+  customFields?: Record<string, CustomFieldDef[]>;
   teamMembers?: TeamMemberConfig[];
   updatedAt?: string;
   updatedBy?: string;
