@@ -15,7 +15,9 @@ import {
   Edit2, 
   Trash2, 
   ShieldAlert,
-  ArrowUpDown
+  ArrowUpDown,
+  RefreshCw,
+  ShoppingBag
 } from 'lucide-react';
 
 interface FinanceViewProps {
@@ -24,6 +26,7 @@ interface FinanceViewProps {
   onAddFinance: (record: Omit<FinanceRecord, 'id'>) => Promise<void>;
   onUpdateFinance: (id: string, record: Partial<FinanceRecord>) => Promise<void>;
   onDeleteFinance: (id: string) => Promise<void>;
+  onSyncDeliveredOrders?: () => Promise<number>;
   searchQuery: string;
   autoOpenModal?: boolean;
   onResetAutoOpenModal?: () => void;
@@ -35,6 +38,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
   onAddFinance,
   onUpdateFinance,
   onDeleteFinance,
+  onSyncDeliveredOrders,
   searchQuery,
   autoOpenModal,
   onResetAutoOpenModal,
@@ -47,6 +51,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
   const [monthFilter, setMonthFilter] = useState<'thisMonth' | 'thisYear' | 'allTime'>('thisMonth');
   const [typeToggle, setTypeToggle] = useState<'All' | 'Income' | 'Expense'>('All');
   const [sortNewest, setSortNewest] = useState(true);
+  const [isSyncing, setIsSyncing] = useState(false);
 
   // Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -221,13 +226,34 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
           </p>
         </div>
 
-        <button
-          onClick={handleOpenAddModal}
-          className="w-full sm:w-auto px-4 py-2.5 bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold rounded-xl shadow-sm transition-all flex items-center justify-center gap-2 active:scale-95"
-        >
-          <Plus className="w-4 h-4" />
-          <span>+ Add Income/Expense</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+          {onSyncDeliveredOrders && (
+            <button
+              onClick={async () => {
+                setIsSyncing(true);
+                try {
+                  await onSyncDeliveredOrders();
+                } finally {
+                  setIsSyncing(false);
+                }
+              }}
+              disabled={isSyncing}
+              className="px-3.5 py-2.5 bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-2 active:scale-95 disabled:opacity-50"
+              title="Sync income from all done or delivered orders"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
+              <span>Sync Delivered Orders</span>
+            </button>
+          )}
+
+          <button
+            onClick={handleOpenAddModal}
+            className="px-4 py-2.5 bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold rounded-xl shadow-sm transition-all flex items-center justify-center gap-2 active:scale-95"
+          >
+            <Plus className="w-4 h-4" />
+            <span>+ Add Income/Expense</span>
+          </button>
+        </div>
       </div>
 
       {/* Auto-Calculated Live Summary Bar */}
@@ -330,7 +356,14 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                   <tr key={rec.id} className="hover:bg-stone-50/80 transition-colors">
                     <td className="p-4 whitespace-nowrap font-medium text-stone-600">{formatDate(rec.date)}</td>
                     <td className="p-4 font-bold text-stone-900 max-w-xs">
-                      <div>{rec.description}</div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span>{rec.description}</span>
+                        {rec.orderId && (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-orange-50 text-orange-700 border border-orange-200/80 rounded text-[10px] font-bold shrink-0">
+                            📦 Order Sale
+                          </span>
+                        )}
+                      </div>
                       {rec.type === 'Expense' && rec.expenseCategory && (
                         <span className="inline-block mt-0.5 px-2 py-0.5 bg-stone-100 text-stone-600 rounded text-[10px] font-semibold">
                           🏷️ {rec.expenseCategory}

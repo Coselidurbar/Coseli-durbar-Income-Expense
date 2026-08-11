@@ -287,7 +287,7 @@ export default function App() {
   const handleAddOrder = async (rec: Omit<OrderRecord, 'id'>) => {
     try {
       const colPath = `businesses/${bizId}/orders`;
-      await addDoc(collection(db, colPath), {
+      const docRef = await addDoc(collection(db, colPath), {
         ...rec,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -295,6 +295,30 @@ export default function App() {
       });
       await logActivity('Orders', `Created Order #${rec.orderNumber} for ${rec.customerName}`, userName, bizId);
       showToast(`Order #${rec.orderNumber} created successfully!`);
+
+      // Auto Income Entry in Finance Tracker if order is Done/Delivered
+      const isDeliveredOrDone = rec.orderStatus && ['delivered', 'done', 'completed'].includes(rec.orderStatus.toLowerCase().trim());
+      if (isDeliveredOrDone && (Number(rec.amount) || 0) > 0) {
+        try {
+          await addDoc(collection(db, `businesses/${bizId}/finance`), {
+            date: rec.deliveryDate || rec.orderDate || new Date().toISOString().split('T')[0],
+            description: `Order #${rec.orderNumber} - ${rec.customerName} (${rec.productPackage || 'Gift Package'})`,
+            amount: Number(rec.amount) || 0,
+            type: 'Income',
+            expenseCategory: 'Order Sale',
+            paymentMethod: 'Cash',
+            notes: `Auto-created from Order #${rec.orderNumber} (${rec.orderStatus})`,
+            orderId: docRef.id,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+            updatedBy: userName
+          });
+          await logActivity('Finance', `Auto-added income NPR ${rec.amount} for Order #${rec.orderNumber}`, userName, bizId);
+          showToast(`Recorded NPR ${rec.amount} income in Finance Tracker`);
+        } catch (fErr) {
+          console.error('Error auto-creating finance income record:', fErr);
+        }
+      }
 
       // Auto CRM Customer Sync
       try {
@@ -347,9 +371,12 @@ export default function App() {
       await logActivity('Orders', `Updated order`, userName, bizId);
       showToast('Order details updated');
 
+      const existingOrder = orders.find((o) => o.id === id);
+      const newStatus = rec.orderStatus ?? existingOrder?.orderStatus ?? '';
+      const isDeliveredOrDone = ['delivered', 'done', 'completed'].includes(newStatus.toLowerCase().trim());
+
       // If order status delivered, auto decrease inventory stock by 1
-      if (rec.orderStatus === 'Delivered') {
-        const existingOrder = orders.find((o) => o.id === id);
+      if (isDeliveredOrDone && existingOrder?.orderStatus !== 'Delivered' && existingOrder?.orderStatus !== 'Done' && existingOrder?.orderStatus !== 'Completed') {
         const pkgName = rec.productPackage || existingOrder?.productPackage;
         if (pkgName) {
           const matchedItem = inventory.find(
@@ -368,6 +395,49 @@ export default function App() {
           }
         }
       }
+
+      // Auto Income Entry in Finance Tracker when order is done/delivered
+      const existingFinance = financeRecords.find((f) => f.orderId === id);
+      const amount = Number(rec.amount ?? existingOrder?.amount ?? 0);
+      const orderNumber = rec.orderNumber ?? existingOrder?.orderNumber ?? '';
+      const customerName = rec.customerName ?? existingOrder?.customerName ?? 'Customer';
+      const productPackage = rec.productPackage ?? existingOrder?.productPackage ?? 'Gift Package';
+      const date = rec.deliveryDate || existingOrder?.deliveryDate || rec.orderDate || existingOrder?.orderDate || new Date().toISOString().split('T')[0];
+
+      if (isDeliveredOrDone) {
+        if (!existingFinance && amount > 0) {
+          await addDoc(collection(db, `businesses/${bizId}/finance`), {
+            date: date,
+            description: `Order #${orderNumber} - ${customerName} (${productPackage})`,
+            amount: amount,
+            type: 'Income',
+            expenseCategory: 'Order Sale',
+            paymentMethod: 'Cash',
+            notes: `Auto-recorded from Order #${orderNumber} (${newStatus})`,
+            orderId: id,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+            updatedBy: userName
+          });
+          await logActivity('Finance', `Auto-added income NPR ${amount} for Order #${orderNumber}`, userName, bizId);
+          showToast(`Recorded NPR ${amount} income in Finance Tracker!`);
+        } else if (existingFinance && existingFinance.id) {
+          // Update the auto-created finance record if amount/date/details changed
+          await updateDoc(doc(db, `businesses/${bizId}/finance`, existingFinance.id), {
+            amount: amount,
+            date: date,
+            description: `Order #${orderNumber} - ${customerName} (${productPackage})`,
+            notes: `Auto-updated from Order #${orderNumber} (${newStatus})`,
+            updatedAt: serverTimestamp(),
+            updatedBy: userName
+          });
+        }
+      } else if (existingFinance && existingFinance.id) {
+        // If order status was changed away from delivered/done/completed, remove the auto-created income
+        await deleteDoc(doc(db, `businesses/${bizId}/finance`, existingFinance.id));
+        await logActivity('Finance', `Removed auto-income for Order #${orderNumber} (Status changed to ${newStatus})`, userName, bizId);
+        showToast(`Income record for Order #${orderNumber} removed from Finance`);
+      }
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `businesses/${bizId}/orders/${id}`);
     }
@@ -376,11 +446,58 @@ export default function App() {
   const handleDeleteOrder = async (id: string) => {
     try {
       await deleteDoc(doc(db, `businesses/${bizId}/orders`, id));
+      const existingFinance = financeRecords.find((f) => f.orderId === id);
+      if (existingFinance && existingFinance.id) {
+        await deleteDoc(doc(db, `businesses/${bizId}/finance`, existingFinance.id));
+      }
       await logActivity('Orders', `Deleted order`, userName, bizId);
       showToast('Order removed');
     } catch (err) {
       handleFirestoreError(err, OperationType.DELETE, `businesses/${bizId}/orders/${id}`);
     }
+  };
+
+  const handleSyncDeliveredOrdersToFinance = async (): Promise<number> => {
+    let syncedCount = 0;
+    try {
+      const deliveredOrders = orders.filter((o) => {
+        const st = (o.orderStatus || '').toLowerCase().trim();
+        return ['delivered', 'done', 'completed'].includes(st);
+      });
+
+      for (const ord of deliveredOrders) {
+        if (!ord.id) continue;
+        const exists = financeRecords.some((f) => f.orderId === ord.id);
+        if (!exists && (Number(ord.amount) || 0) > 0) {
+          const date = ord.deliveryDate || ord.orderDate || new Date().toISOString().split('T')[0];
+          await addDoc(collection(db, `businesses/${bizId}/finance`), {
+            date: date,
+            description: `Order #${ord.orderNumber} - ${ord.customerName} (${ord.productPackage || 'Gift Package'})`,
+            amount: Number(ord.amount) || 0,
+            type: 'Income',
+            expenseCategory: 'Order Sale',
+            paymentMethod: 'Cash',
+            notes: `Auto-synced from Order #${ord.orderNumber} (${ord.orderStatus})`,
+            orderId: ord.id,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+            updatedBy: userName
+          });
+          syncedCount++;
+        }
+      }
+
+      if (syncedCount > 0) {
+        showToast(`Successfully synced ${syncedCount} delivered order(s) to Finance!`);
+        await logActivity('Finance', `Synced ${syncedCount} delivered order income records`, userName, bizId);
+      } else {
+        showToast('All delivered orders are already synced to Finance Tracker.');
+      }
+    } catch (err) {
+      console.error('Error syncing delivered orders:', err);
+      showToast('Error syncing delivered orders to Finance');
+    }
+    return syncedCount;
   };
 
   // Inventory Handlers
@@ -976,6 +1093,7 @@ export default function App() {
             onAddFinance={handleAddFinance}
             onUpdateFinance={handleUpdateFinance}
             onDeleteFinance={handleDeleteFinance}
+            onSyncDeliveredOrders={handleSyncDeliveredOrdersToFinance}
             searchQuery={searchQuery}
             autoOpenModal={autoOpenModalTab === 'finance'}
             onResetAutoOpenModal={() => setAutoOpenModalTab(null)}
