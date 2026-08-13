@@ -6,6 +6,15 @@
     background-color: #FAF9F6;
     color: #1A1A1B;
   }
+
+  /* Prevent iOS Safari auto-zoom when focusing inputs/selects/textareas */
+  @media screen and (max-width: 768px) {
+    input,
+    select,
+    textarea {
+      font-size: 16px !important;
+    }
+  }
 }
 
 .card-shadow {
