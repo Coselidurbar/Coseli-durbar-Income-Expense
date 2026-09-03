@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { db, logActivity, DEFAULT_BUSINESS_ID, handleFirestoreError, OperationType } from './lib/firebase';
 import { collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, serverTimestamp, query, orderBy, limit, setDoc } from 'firebase/firestore';
 import { useAuth } from './context/AuthContext';
@@ -57,6 +57,50 @@ export default function App() {
   const [activeTab, setActiveTab] = useState('dashboard');
   const [searchQuery, setSearchQuery] = useState('');
   const [autoOpenModalTab, setAutoOpenModalTab] = useState<string | null>(null);
+
+  // Left Sidebar Open/Hide State (persisted in localStorage)
+  const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(() => {
+    if (typeof window !== 'undefined') {
+      if (window.innerWidth < 768) {
+        return false;
+      }
+      try {
+        const saved = localStorage.getItem('coseli_sidebar_open');
+        if (saved !== null) {
+          return saved === 'true';
+        }
+      } catch (e) {
+        // ignore
+      }
+      return true;
+    }
+    return true;
+  });
+
+  const toggleSidebar = useCallback(() => {
+    setIsSidebarOpen((prev) => {
+      const next = !prev;
+      setTimeout(() => {
+        try {
+          localStorage.setItem('coseli_sidebar_open', String(next));
+        } catch (e) {
+          // ignore
+        }
+      }, 0);
+      return next;
+    });
+  }, []);
+
+  const closeSidebar = useCallback(() => {
+    setIsSidebarOpen(false);
+  }, []);
+
+  const handleTabChange = useCallback((tab: string) => {
+    setActiveTab(tab);
+    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+      setIsSidebarOpen(false);
+    }
+  }, []);
 
   const handleQuickAddAction = (tabId: string) => {
     setActiveTab(tabId);
@@ -209,6 +253,14 @@ export default function App() {
       unsubLogs();
     };
   }, [user, hasTeamAccess]);
+
+  const unpaidOrdersCount = useMemo(() => {
+    return orders.filter((o) => (o.paymentStatus || '').toLowerCase() === 'unpaid').length;
+  }, [orders]);
+
+  const openChecklistTasksCount = useMemo(() => {
+    return checklist.filter((c) => !c.completed && (c.status || '').toLowerCase() !== 'completed').length;
+  }, [checklist]);
 
   // If Auth is loading, render smooth spinner
   if (authLoading) {
@@ -1293,7 +1345,7 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-stone-100 flex flex-col font-sans text-stone-900 selection:bg-orange-500 selection:text-white">
+    <div className="h-screen h-[100dvh] bg-stone-100 flex flex-col font-sans text-stone-900 selection:bg-orange-500 selection:text-white overflow-hidden">
       {/* Toast Banner */}
       <Toast message={toastMessage} onClose={() => setToastMessage(null)} />
 
@@ -1304,15 +1356,25 @@ export default function App() {
         onSearchChange={setSearchQuery}
         onOpenActivityDrawer={() => setIsActivityDrawerOpen(true)}
         appSettings={appSettings}
+        isSidebarOpen={isSidebarOpen}
+        onToggleSidebar={toggleSidebar}
       />
 
       {/* Main Content Area */}
-      <div className="flex-1 max-w-[1600px] w-full mx-auto flex overflow-hidden">
-        {/* Desktop Sidebar Navigation */}
-        <Sidebar activeTab={activeTab} onTabChange={setActiveTab} appSettings={appSettings} />
+      <div className="flex-1 min-h-0 max-w-[1600px] w-full mx-auto flex overflow-hidden">
+        {/* Desktop & Mobile Navigation Sidebar */}
+        <Sidebar
+          isOpen={isSidebarOpen}
+          onClose={closeSidebar}
+          activeTab={activeTab}
+          onTabChange={handleTabChange}
+          unpaidOrdersCount={unpaidOrdersCount}
+          openChecklistTasksCount={openChecklistTasksCount}
+          appSettings={appSettings}
+        />
 
         {/* Dynamic Workspace Module Body */}
-        <main className="flex-1 p-4 sm:p-6 md:p-8 overflow-y-auto">
+        <main className="flex-1 min-h-0 h-full p-4 sm:p-6 md:p-8 pb-24 md:pb-8 overflow-y-auto overscroll-contain">
           {renderActiveModule()}
         </main>
       </div>

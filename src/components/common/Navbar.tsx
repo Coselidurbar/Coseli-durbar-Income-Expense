@@ -1,6 +1,6 @@
 import React from 'react';
 import { useAuth } from '../../context/AuthContext';
-import { LogOut, Activity } from 'lucide-react';
+import { LogOut, Activity, Menu } from 'lucide-react';
 
 interface NavbarProps {
   activeTab?: string;
@@ -10,9 +10,11 @@ interface NavbarProps {
   onSearchChange?: (q: string) => void;
   setSearchQuery?: (q: string) => void;
   appSettings?: any;
+  isSidebarOpen?: boolean;
+  onToggleSidebar?: () => void;
 }
 
-export const Navbar: React.FC<NavbarProps> = ({
+export const Navbar: React.FC<NavbarProps> = React.memo(({
   activeTab = 'dashboard',
   activeModule,
   onOpenActivityDrawer,
@@ -20,6 +22,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   onSearchChange,
   setSearchQuery,
   appSettings,
+  isSidebarOpen = true,
+  onToggleSidebar,
 }) => {
   const { userProfile, logout } = useAuth();
 
@@ -31,10 +35,26 @@ export const Navbar: React.FC<NavbarProps> = ({
   const currentModuleTitle = activeModule || activeTab.replace('_', ' ').replace(/([A-Z])/g, ' $1');
 
   return (
-    <header className="sticky top-0 z-30 bg-white text-stone-900 border-b border-stone-200 shadow-xs">
+    <header className="shrink-0 sticky top-0 z-30 bg-white text-stone-900 border-b border-stone-200 shadow-xs">
       <div className="max-w-[1600px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-        {/* Brand Logo */}
-        <div className="flex items-center gap-3">
+        {/* Brand Logo & Left Navigation Toggle */}
+        <div className="flex items-center gap-2 sm:gap-3">
+          {onToggleSidebar && (
+            <button
+              onClick={onToggleSidebar}
+              type="button"
+              title={isSidebarOpen ? "Hide left navigation panel (3 lines)" : "Open left navigation panel (3 lines)"}
+              aria-label={isSidebarOpen ? "Hide left navigation panel" : "Open left navigation panel"}
+              className={`p-2 rounded-xl border transition-colors cursor-pointer flex items-center justify-center shrink-0 select-none active:scale-95 ${
+                isSidebarOpen
+                  ? 'bg-stone-100 text-stone-900 border-stone-300 hover:bg-stone-200'
+                  : 'bg-white text-stone-700 border-stone-200 hover:bg-orange-50 hover:text-[#FF6D00] hover:border-orange-200 shadow-2xs'
+              }`}
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+          )}
+
           <div className="w-10 h-10 rounded-xl bg-[#FF6D00] flex items-center justify-center text-white shadow-md shadow-[#FF6D00]/20 font-bold text-xl tracking-wider overflow-hidden shrink-0">
             {appSettings?.logoUrl ? (
               <img src={appSettings.logoUrl} alt={appSettings?.businessName || 'Logo'} className="w-full h-full object-cover" />
@@ -101,5 +121,5 @@ export const Navbar: React.FC<NavbarProps> = ({
       </div>
     </header>
   );
-};
+});
 
